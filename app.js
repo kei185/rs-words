@@ -1,0 +1,462 @@
+const app = document.querySelector('#app');
+const announcement = document.querySelector('#announcement');
+const navigation = [...document.querySelectorAll('[data-screen]')];
+const sectionSize = 100;
+const number = new Intl.NumberFormat('ja-JP');
+const validScreens = ['home', 'listen', 'quiz', 'review'];
+
+let words = [];
+let byId = new Map();
+let sections = [];
+let demo = false;
+let storageKey;
+let selectedSection = 0;
+let currentIndex = 0;
+let progress = {};
+let screen = 'home';
+let quiz = null;
+let audioRun = 0;
+let playing = false;
+let audioRate = 1;
+let widgetScript;
+let widget;
+let widgetId = 0;
+
+const escape = (value) => String(value).replace(/[&<>"']/g, (character) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+})[character]);
+
+function loadProgress() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (!saved || typeof saved !== 'object') return;
+    for (const word of words) {
+      const status = saved.progress?.[word.id];
+      if (['seen', 'correct', 'missed'].includes(status)) progress[word.id] = status;
+    }
+    currentIndex = Math.max(0, words.findIndex(({ id }) => id === saved.lastId));
+    selectedSection = Math.floor(currentIndex / sectionSize);
+  } catch {
+    // Learning still works when storage is unavailable.
+  }
+}
+
+function saveProgress() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify({ progress, lastId: words[currentIndex].id }));
+  } catch {
+    announcement.textContent = 'このブラウザでは学習履歴を保存できません。';
+  }
+}
+
+function setStatus(id, status) {
+  progress[id] = status;
+  saveProgress();
+}
+
+function openWord(index) {
+  currentIndex = index;
+  selectedSection = Math.floor(index / sectionSize);
+  progress[words[index].id] ??= 'seen';
+  saveProgress();
+}
+
+function sectionTitle(index) {
+  const section = sections[index];
+  return `${number.format(section[0].id)}〜${number.format(section.at(-1).id)}`;
+}
+
+function missedWords() {
+  return words.filter(({ id }) => progress[id] === 'missed');
+}
+
+function heading(title, subtitle = '') {
+  return `<div class="page-heading"><h1 tabindex="-1">${title}</h1>${subtitle ? `<p>${subtitle}</p>` : ''}</div>`;
+}
+
+function button(label, action, className = 'secondary', attributes = '') {
+  return `<button type="button" class="button ${className}" data-action="${action}" ${attributes}>${label}</button>`;
+}
+
+function homeView() {
+  const learned = Object.keys(progress).length;
+  const total = number.format(words.length);
+  const missed = missedWords().length;
+  return `${heading('ロシア語を学ぶ', demo ? 'サンプル教材' : '')}
+    <div class="hero"><div class="hero-details">
+      <p class="eyebrow">学習の進み具合</p>
+      <h2>${number.format(learned)} <span class="meta">/ ${total} 語</span></h2>
+      <progress value="${learned}" max="${words.length}" aria-label="全体の学習進捗"></progress>
+      <div class="actions">
+        ${button(learned ? '続きから聴く' : '学習を始める', 'resume', 'primary')}
+        ${button('今日の5問', 'daily-quiz', 'secondary')}
+      </div>
+    </div></div>
+    <div class="section-heading"><h2>学習範囲</h2>${missed ? `<p>復習する単語 ${number.format(missed)} 語</p>` : ''}</div>
+    <div class="section-grid">
+      ${sections.map((section, index) => {
+        const studied = section.filter(({ id }) => progress[id]).length;
+        return `<button type="button" class="section-card" data-action="open-section" data-index="${index}">
+          <span class="section-number">セクション ${index + 1}</span>
+          <span class="section-title">${sectionTitle(index)}</span>
+          <progress value="${studied}" max="${section.length}" aria-label="セクション ${index + 1} の学習進捗"></progress>
+          <span class="section-summary">${studied} / ${section.length} 語</span>
+        </button>`;
+      }).join('')}
+    </div>`;
+}
+
+function listenView() {
+  const word = words[currentIndex];
+  const section = sections[selectedSection];
+  const position = currentIndex % sectionSize;
+  const definitions = word.examples.map(({ ru, en }, index) => `<div class="example">
+    <p lang="ru">${escape(ru)}</p><p class="meta" lang="en">${escape(en)}</p>
+    ${button('例文を聴く', 'speak-example', 'quiet', `data-index="${index}"`)}
+  </div>`).join('');
+  return `${heading('聴く', `セクション ${selectedSection + 1} · ${sectionTitle(selectedSection)}`)}
+    <article class="card word-card">
+      <p class="eyebrow">No. ${word.id} <span aria-hidden="true">·</span> ${position + 1} / ${section.length}</p>
+      <h2 class="word" lang="ru">${escape(word.word)}</h2>
+      ${word.pronunciation ? `<p class="meta">[${escape(word.pronunciation)}]</p>` : ''}
+      <p lang="en">${escape(word.meaning)}</p>
+      <div class="actions">
+        ${button('単語を聴く', 'speak', 'primary')}
+        ${button('動画で用例を聴く', 'video', 'secondary', 'aria-expanded="false" aria-controls="youglish-panel"')}
+      </div>
+      <div id="audio-status" class="meta" role="status"></div>
+      <div id="youglish-panel" hidden></div>
+      ${definitions}
+    </article>
+    <div class="controls">
+      ${button('前の語', 'previous', 'secondary', currentIndex === 0 ? 'disabled' : '')}
+      ${button('次の語', 'next', 'secondary', currentIndex === words.length - 1 ? 'disabled' : '')}
+      ${button(playing ? '停止' : '聞き流す', 'sequence', 'secondary')}
+      <div class="control-field">
+        <label for="audio-rate">速度</label>
+        <select id="audio-rate">
+          ${[0.75, 1, 1.25, 1.5].map((rate) => `<option value="${rate}"${rate === audioRate ? ' selected' : ''}>${rate} 倍</option>`).join('')}
+        </select>
+      </div>
+    </div>`;
+}
+
+function shuffled(items) {
+  const copy = [...items];
+  for (let index = copy.length - 1; index > 0; index -= 1) {
+    const other = Math.floor(Math.random() * (index + 1));
+    [copy[index], copy[other]] = [copy[other], copy[index]];
+  }
+  return copy;
+}
+
+function startQuiz(source, title, limit = 10) {
+  const questions = shuffled(source).slice(0, limit).map((word) => {
+    const meanings = new Set([word.meaning]);
+    for (const candidate of shuffled([...sections[selectedSection], ...words])) {
+      meanings.add(candidate.meaning);
+      if (meanings.size === 4) break;
+    }
+    return { word, options: shuffled(meanings) };
+  });
+  quiz = { title, questions, index: 0, answers: [] };
+  go('quiz');
+}
+
+function quizView() {
+  if (!quiz) {
+    return `${heading('テスト', '範囲を選んで、ロシア語の単語に合う英訳を選びます。')}
+      <div class="card"><label for="quiz-section">出題範囲</label>
+      <select id="quiz-section">${sections.map((_, index) =>
+        `<option value="${index}"${index === selectedSection ? ' selected' : ''}>${sectionTitle(index)} 番</option>`).join('')}</select>
+      <div class="actions">${button('テストを始める', 'start-quiz', 'primary')}</div></div>`;
+  }
+
+  const { questions, index, answers, title } = quiz;
+  if (index === questions.length) {
+    const wrong = answers.filter(({ correct }) => !correct).map(({ id }) => byId.get(id));
+    return `${heading('テスト結果', title)}
+      <div class="hero"><div class="hero-details"><p class="eyebrow">正解数</p>
+        <h2>${questions.length - wrong.length} <span class="meta">/ ${questions.length} 問</span></h2>
+        <div class="actions">
+          ${wrong.length ? button('今回の間違いを解き直す', 'retry-quiz', 'primary') : ''}
+          ${button('出題範囲を選ぶ', 'reset-quiz', 'secondary')}
+        </div>
+      </div></div>
+      ${wrong.length ? `<div class="section-heading"><h2>今回の間違い</h2></div>${reviewItems(wrong)}` : ''}`;
+  }
+
+  const { word, options } = questions[index];
+  const answer = answers[index];
+  return `${heading('テスト', `${title} · ${index + 1} / ${questions.length} 問`)}
+    <article class="card word-card">
+      <progress value="${index + Number(Boolean(answer))}" max="${questions.length}" aria-label="テスト進捗"></progress>
+      <h2 class="word" lang="ru">${escape(word.word)}</h2>
+      <div class="option-list">${options.map((option, optionIndex) => {
+        const correct = option === word.meaning;
+        const pickedWrong = !correct && answer?.optionIndex === optionIndex;
+        const result = answer && correct ? ' correct' : pickedWrong ? ' incorrect' : '';
+        const indication = answer && correct ? '<span> ✓</span>' : pickedWrong ? '<span> ×</span>' : '';
+        return `<button type="button" class="option${result}" data-action="answer" data-index="${optionIndex}"${answer ? ' disabled' : ''}>
+          <span lang="en">${escape(option)}</span>${indication}
+        </button>`;
+      }).join('')}</div>
+      ${answer ? `<p class="notice">${answer.correct ? '正解' : `正しい意味は <span lang="en">${escape(word.meaning)}</span> です。`}</p>
+      <div class="actions">${button(index + 1 === questions.length ? '結果を見る' : '次の問題', 'next-question', 'primary')}</div>` : ''}
+    </article>`;
+}
+
+function reviewItems(items) {
+  return `<ul class="review-list">${items.map((word) => `<li class="review-item">
+    <div><strong lang="ru">${escape(word.word)}</strong><p class="meta" lang="en">${escape(word.meaning)}</p></div>
+    ${button('確認する', 'review-word', 'secondary', `data-id="${word.id}"`)}
+  </li>`).join('')}</ul>`;
+}
+
+function reviewView() {
+  const missed = missedWords();
+  return `${heading('復習', missed.length ? `間違えた単語 ${number.format(missed.length)} 語` : '')}
+    ${missed.length ? `<div class="actions">${button('間違えた単語をテスト', 'review-quiz', 'primary')}</div>${reviewItems(missed)}`
+      : `<div class="card empty-state"><h2>復習する単語はありません</h2><p>テストで間違えた単語がここに並びます。</p>
+      ${button('テストへ', 'quiz-screen', 'primary')}</div>`}`;
+}
+
+const views = { home: homeView, listen: listenView, quiz: quizView, review: reviewView };
+
+function closeVideo() {
+  widget?.close();
+  widget = undefined;
+}
+
+function render(focus = false) {
+  closeVideo();
+  for (const item of navigation) {
+    if (item.dataset.screen === screen) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
+  }
+  app.innerHTML = views[screen]();
+  if (focus) app.querySelector('h1').focus();
+}
+
+function stopAudio() {
+  audioRun += 1;
+  playing = false;
+  window.speechSynthesis?.cancel();
+}
+
+function go(target) {
+  if (!validScreens.includes(target) || !words.length) return;
+  stopAudio();
+  screen = target;
+  if (target === 'listen') openWord(currentIndex);
+  render(true);
+  window.scrollTo(0, 0);
+}
+
+function audioStatus(message) {
+  const item = document.querySelector('#audio-status');
+  if (item) item.textContent = message;
+  else announcement.textContent = message;
+}
+
+function speak(text, continuous = false) {
+  stopAudio();
+  widget?.pause();
+  const synthesis = window.speechSynthesis;
+  const russianVoices = synthesis?.getVoices().filter(({ lang }) => /^ru(?:\b|[-_])/i.test(lang)) ?? [];
+  if (!russianVoices.length) {
+    audioStatus('ロシア語の読み上げ音声が利用できません。端末の音声設定を確認してください。');
+    return;
+  }
+  const voice = russianVoices.find(({ localService }) => localService) ?? russianVoices[0];
+  const run = audioRun;
+  const endIndex = Math.min((selectedSection + 1) * sectionSize, words.length) - 1;
+  playing = continuous;
+  if (continuous) render();
+
+  function pronounce(content) {
+    const utterance = new SpeechSynthesisUtterance(content);
+    utterance.lang = 'ru-RU';
+    utterance.voice = voice;
+    utterance.rate = audioRate;
+    utterance.onend = () => {
+      if (run !== audioRun || !continuous) return;
+      if (currentIndex === endIndex) {
+        playing = false;
+        render();
+        return;
+      }
+      setTimeout(() => {
+        if (run !== audioRun) return;
+        openWord(currentIndex + 1);
+        render();
+        pronounce(words[currentIndex].word);
+      }, 700);
+    };
+    utterance.onerror = () => {
+      if (run !== audioRun) return;
+      playing = false;
+      if (continuous) render();
+      audioStatus('音声を再生できませんでした。');
+    };
+    audioStatus('');
+    synthesis.speak(utterance);
+  }
+
+  pronounce(text);
+}
+
+function loadWidget() {
+  if (window.YG?.Widget) return Promise.resolve();
+  if (!widgetScript) {
+    widgetScript = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = 'https://youglish.com/public/emb/widget.js';
+      script.async = true;
+      const fail = () => {
+        clearTimeout(timeout);
+        script.remove();
+        reject(new Error('YouGlish could not be loaded'));
+      };
+      const timeout = setTimeout(fail, 10000);
+      window.onYouglishAPIReady = () => {
+        clearTimeout(timeout);
+        resolve();
+      };
+      script.addEventListener('error', fail, { once: true });
+      document.head.append(script);
+    }).catch((error) => {
+      widgetScript = undefined;
+      throw error;
+    });
+  }
+  return widgetScript;
+}
+
+async function toggleVideo(buttonElement) {
+  const panel = document.querySelector('#youglish-panel');
+  if (!panel.hidden) {
+    closeVideo();
+    panel.hidden = true;
+    panel.replaceChildren();
+    buttonElement.setAttribute('aria-expanded', 'false');
+    return;
+  }
+
+  const { word } = words[currentIndex];
+  const link = `https://youglish.com/pronounce/${encodeURIComponent(word)}/russian`;
+  const id = `youglish-player-${++widgetId}`;
+  stopAudio();
+  const sequence = app.querySelector('[data-action="sequence"]');
+  sequence.textContent = '聞き流す';
+  panel.hidden = false;
+  buttonElement.setAttribute('aria-expanded', 'true');
+  panel.innerHTML = `<p class="meta" role="status">動画を検索中…</p>
+    <div id="${id}"></div><a href="${escape(link)}" target="_blank" rel="noopener noreferrer">YouGlishで開く</a>`;
+  const status = panel.querySelector('[role="status"]');
+
+  try {
+    await loadWidget();
+    if (!status.isConnected || panel.hidden) return;
+    widget = new window.YG.Widget(id, {
+      autoStart: 0,
+      components: 8 + 16 + 64,
+      events: {
+        onFetchDone: ({ totalResult }) => {
+          status.textContent = totalResult ? '' : 'この単語の動画が見つかりませんでした。';
+        },
+        onError: () => { status.textContent = '動画を再生できませんでした。'; },
+      },
+    });
+    widget.fetch(word, 'russian');
+  } catch {
+    status.textContent = 'YouGlishを読み込めませんでした。';
+  }
+}
+
+function answerQuestion(optionIndex) {
+  if (quiz.answers[quiz.index]) return;
+  const { word, options } = quiz.questions[quiz.index];
+  const correct = options[optionIndex] === word.meaning;
+  quiz.answers.push({ id: word.id, optionIndex, correct });
+  setStatus(word.id, correct ? 'correct' : 'missed');
+  announcement.textContent = correct ? '正解。' : '不正解。';
+  render();
+  app.querySelector('[data-action="next-question"]').focus();
+}
+
+const actions = {
+  resume: () => go('listen'),
+  'open-section': ({ dataset }) => {
+    currentIndex = Number(dataset.index) * sectionSize;
+    go('listen');
+  },
+  previous: () => { currentIndex -= 1; go('listen'); },
+  next: () => { currentIndex += 1; go('listen'); },
+  speak: () => { speak(words[currentIndex].word); app.querySelector('[data-action="sequence"]').textContent = '聞き流す'; },
+  'speak-example': ({ dataset }) => {
+    speak(words[currentIndex].examples[Number(dataset.index)].ru);
+    app.querySelector('[data-action="sequence"]').textContent = '聞き流す';
+  },
+  sequence: () => {
+    if (playing) {
+      stopAudio();
+      render();
+    } else {
+      speak(words[currentIndex].word, true);
+    }
+  },
+  video: toggleVideo,
+  'quiz-screen': () => { quiz = null; go('quiz'); },
+  'start-quiz': () => {
+    selectedSection = Number(document.querySelector('#quiz-section').value);
+    startQuiz(sections[selectedSection], `${sectionTitle(selectedSection)} 番`);
+  },
+  'daily-quiz': () => startQuiz(words, '今日の5問', 5),
+  'reset-quiz': () => { quiz = null; go('quiz'); },
+  answer: ({ dataset }) => answerQuestion(Number(dataset.index)),
+  'next-question': () => { quiz.index += 1; render(true); },
+  'retry-quiz': () => startQuiz(quiz.answers.filter(({ correct }) => !correct).map(({ id }) => byId.get(id)), '今回の間違い'),
+  'review-quiz': () => startQuiz(missedWords(), '間違えた単語'),
+  'review-word': ({ dataset }) => {
+    currentIndex = words.findIndex(({ id }) => id === Number(dataset.id));
+    go('listen');
+  },
+};
+
+for (const item of navigation) item.addEventListener('click', () => go(item.dataset.screen));
+app.addEventListener('click', (event) => {
+  const trigger = event.target.closest('[data-action]');
+  if (trigger) actions[trigger.dataset.action]?.(trigger);
+});
+app.addEventListener('change', (event) => {
+  if (event.target.id === 'audio-rate') audioRate = Number(event.target.value);
+});
+
+async function initialize() {
+  window.speechSynthesis?.getVoices();
+  try {
+    let response = await fetch('./words.json');
+    if (response.status === 404) {
+      response = await fetch('./demo-words.json');
+      demo = true;
+    }
+    if (!response.ok) throw new Error('Word data could not be loaded');
+    words = await response.json();
+    if (!Array.isArray(words) || !words.length) throw new Error('Word data is empty');
+    byId = new Map(words.map((word) => [word.id, word]));
+    for (let start = 0; start < words.length; start += sectionSize) {
+      sections.push(words.slice(start, start + sectionSize));
+    }
+    storageKey = demo ? 'rs-words:demo:v1' : 'rs-words:study:v1';
+    loadProgress();
+    render();
+  } catch {
+    app.innerHTML = `${heading('教材を読み込めませんでした')}
+      <div class="card empty-state"><p>アプリのフォルダでローカルサーバーを起動し、ブラウザから開いてください。</p></div>`;
+  } finally {
+    app.setAttribute('aria-busy', 'false');
+  }
+}
+
+initialize();

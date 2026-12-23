@@ -1,0 +1,14 @@
+[
+  {"id":1,"word":"здравствуйте","pronunciation":"","meaning":"hello (formal)","examples":[{"ru":"Здравствуйте! Я на урок русского языка.","en":"Hello! I'm here for the Russian lesson."}]},
+  {"id":2,"word":"спасибо","pronunciation":"","meaning":"thank you","examples":[{"ru":"Спасибо за тёплый чай.","en":"Thank you for the warm tea."}]},
+  {"id":3,"word":"чай","pronunciation":"","meaning":"tea","examples":[{"ru":"Давайте выпьем чай на балконе.","en":"Let's have tea on the balcony."}]},
+  {"id":4,"word":"книга","pronunciation":"","meaning":"book","examples":[{"ru":"На полке лежит моя новая книга.","en":"My new book is lying on the shelf."}]},
+  {"id":5,"word":"окно","pronunciation":"","meaning":"window","examples":[{"ru":"Из окна видно старый мост.","en":"You can see the old bridge from the window."}]},
+  {"id":6,"word":"улица","pronunciation":"","meaning":"street","examples":[{"ru":"Эта улица очень тихая по утрам.","en":"This street is very quiet in the mornings."}]},
+  {"id":7,"word":"сегодня","pronunciation":"","meaning":"today","examples":[{"ru":"Сегодня музей открыт до восьми.","en":"The museum is open until eight today."}]},
+  {"id":8,"word":"завтра","pronunciation":"","meaning":"tomorrow","examples":[{"ru":"Мы поедем к озеру завтра.","en":"We'll go to the lake tomorrow."}]},
+  {"id":9,"word":"понимать","pronunciation":"","meaning":"to understand","examples":[{"ru":"Я начинаю понимать эти слова.","en":"I'm starting to understand these words."}]},
+  {"id":10,"word":"слушать","pronunciation":"","meaning":"to listen","examples":[{"ru":"По дороге я люблю слушать радио.","en":"I like to listen to the radio on the way."}]},
+  {"id":11,"word":"парк","pronunciation":"","meaning":"park","examples":[{"ru":"Этот парк особенно красив осенью.","en":"This park is especially beautiful in autumn."}]},
+  {"id":12,"word":"медленно","pronunciation":"","meaning":"slowly","examples":[{"ru":"Пожалуйста, говорите медленно.","en":"Please speak slowly."}]}
+]
