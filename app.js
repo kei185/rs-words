@@ -4,6 +4,12 @@ const navigation = [...document.querySelectorAll('[data-screen]')];
 const sectionSize = 100;
 const number = new Intl.NumberFormat('ja-JP');
 const validScreens = ['home', 'listen', 'quiz', 'review'];
+const sequenceLabel = '聞き流す（単語と意味）';
+const prepositionRecordings = new Map([
+  ['в', './audio/ru-v.mp3'],
+  ['к', './audio/ru-k.mp3'],
+  ['с', './audio/ru-s.mp3'],
+]);
 
 let words = [];
 let byId = new Map();
@@ -16,8 +22,11 @@ let progress = {};
 let screen = 'home';
 let quiz = null;
 let audioRun = 0;
+let audioTimer;
+let recording;
 let playing = false;
 let audioRate = 1;
+let readOnTurn = true;
 let widgetScript;
 let widget;
 let widgetId = 0;
@@ -36,6 +45,7 @@ function loadProgress() {
     }
     currentIndex = Math.max(0, words.findIndex(({ id }) => id === saved.lastId));
     selectedSection = Math.floor(currentIndex / sectionSize);
+    if (typeof saved.readOnTurn === 'boolean') readOnTurn = saved.readOnTurn;
   } catch {
     // Learning still works when storage is unavailable.
   }
@@ -43,7 +53,7 @@ function loadProgress() {
 
 function saveProgress() {
   try {
-    localStorage.setItem(storageKey, JSON.stringify({ progress, lastId: words[currentIndex].id }));
+    localStorage.setItem(storageKey, JSON.stringify({ progress, lastId: words[currentIndex].id, readOnTurn }));
   } catch {
     announcement.textContent = 'このブラウザでは学習履歴を保存できません。';
   }
@@ -125,20 +135,26 @@ function listenView() {
         ${button('動画で用例を聴く', 'video', 'secondary', 'aria-expanded="false" aria-controls="youglish-panel"')}
       </div>
       <div id="audio-status" class="meta" role="status"></div>
+      ${prepositionRecordings.has(word.word.toLowerCase()) ? '<a class="meta" href="./audio/ATTRIBUTION.md" target="_blank" rel="noopener">発音音源の出典</a>' : ''}
       <div id="youglish-panel" hidden></div>
       ${definitions}
     </article>
     <div class="controls">
-      ${button('前の語', 'previous', 'secondary', currentIndex === 0 ? 'disabled' : '')}
-      ${button('次の語', 'next', 'secondary', currentIndex === words.length - 1 ? 'disabled' : '')}
-      ${button(playing ? '停止' : '聞き流す', 'sequence', 'secondary')}
+      ${button('前の語', 'previous', 'secondary', `aria-keyshortcuts="ArrowLeft" ${currentIndex === 0 ? 'disabled' : ''}`)}
+      ${button('次の語', 'next', 'secondary', `aria-keyshortcuts="ArrowRight" ${currentIndex === words.length - 1 ? 'disabled' : ''}`)}
+      ${button(playing ? '停止' : sequenceLabel, 'sequence', 'secondary', 'aria-keyshortcuts="Space"')}
       <div class="control-field">
         <label for="audio-rate">速度</label>
         <select id="audio-rate">
           ${[0.75, 1, 1.25, 1.5].map((rate) => `<option value="${rate}"${rate === audioRate ? ' selected' : ''}>${rate} 倍</option>`).join('')}
         </select>
       </div>
-    </div>`;
+      <label class="control-field" for="read-on-turn">
+        <input type="checkbox" id="read-on-turn"${readOnTurn ? ' checked' : ''}>
+        ページ送りで発音
+      </label>
+    </div>
+    <p class="meta key-hint">スペースで再生・停止 · ← / → で前後の語</p>`;
 }
 
 function shuffled(items) {
@@ -240,6 +256,9 @@ function render(focus = false) {
 
 function stopAudio() {
   audioRun += 1;
+  clearTimeout(audioTimer);
+  recording?.pause();
+  recording = undefined;
   playing = false;
   window.speechSynthesis?.cancel();
 }
@@ -259,51 +278,118 @@ function audioStatus(message) {
   else announcement.textContent = message;
 }
 
-function speak(text, continuous = false) {
+function turnPage(offset) {
+  const nextIndex = currentIndex + offset;
+  if (nextIndex < 0 || nextIndex >= words.length) return;
+  const continuous = playing;
+  currentIndex = nextIndex;
+  go('listen');
+  if (continuous || readOnTurn) playAudio({ continuous });
+}
+
+function updateSequenceControl() {
+  app.querySelector('[data-action="sequence"]').textContent = playing ? '停止' : sequenceLabel;
+}
+
+function toggleSequence() {
+  if (playing) {
+    stopAudio();
+    updateSequenceControl();
+  } else {
+    playAudio({ continuous: true });
+  }
+}
+
+function playAudio({ example, continuous = false } = {}) {
   stopAudio();
   widget?.pause();
-  const synthesis = window.speechSynthesis;
-  const russianVoices = synthesis?.getVoices().filter(({ lang }) => /^ru(?:\b|[-_])/i.test(lang)) ?? [];
-  if (!russianVoices.length) {
-    audioStatus('ロシア語の読み上げ音声が利用できません。端末の音声設定を確認してください。');
-    return;
-  }
-  const voice = russianVoices.find(({ localService }) => localService) ?? russianVoices[0];
   const run = audioRun;
   const endIndex = Math.min((selectedSection + 1) * sectionSize, words.length) - 1;
   playing = continuous;
-  if (continuous) render();
+  updateSequenceControl();
+  audioStatus('');
 
-  function pronounce(content) {
+  function fail(message) {
+    if (run !== audioRun) return;
+    stopAudio();
+    updateSequenceControl();
+    audioStatus(message);
+  }
+
+  function speakText(content, language, done) {
+    const synthesis = window.speechSynthesis;
+    const prefix = language.split('-')[0];
+    const voices = synthesis?.getVoices().filter(({ lang }) => lang.toLowerCase().split(/[-_]/)[0] === prefix) ?? [];
+    const voice = voices.find(({ lang, localService }) => lang === language && localService)
+      ?? voices.find(({ localService }) => localService)
+      ?? voices[0];
+    if (!voice) {
+      const name = prefix === 'ru' ? 'ロシア語' : '英語';
+      fail(`${name}の読み上げ音声が利用できません。端末の音声設定を確認してください。`);
+      return;
+    }
+
     const utterance = new SpeechSynthesisUtterance(content);
-    utterance.lang = 'ru-RU';
+    utterance.lang = voice.lang;
     utterance.voice = voice;
     utterance.rate = audioRate;
     utterance.onend = () => {
-      if (run !== audioRun || !continuous) return;
-      if (currentIndex === endIndex) {
-        playing = false;
-        render();
-        return;
-      }
-      setTimeout(() => {
-        if (run !== audioRun) return;
-        openWord(currentIndex + 1);
-        render();
-        pronounce(words[currentIndex].word);
-      }, 700);
+      if (run === audioRun) done?.();
     };
-    utterance.onerror = () => {
-      if (run !== audioRun) return;
-      playing = false;
-      if (continuous) render();
-      audioStatus('音声を再生できませんでした。');
-    };
-    audioStatus('');
+    utterance.onerror = () => fail('音声を再生できませんでした。');
     synthesis.speak(utterance);
   }
 
-  pronounce(text);
+  function playWord(word, done) {
+    const lower = word.toLowerCase();
+    const source = prepositionRecordings.get(lower);
+    if (!source) {
+      speakText(word, 'ru-RU', done);
+      return;
+    }
+
+    const clip = new Audio(source);
+    recording = clip;
+    clip.playbackRate = audioRate;
+    const onError = () => {
+      if (run !== audioRun || recording !== clip) return;
+      recording = undefined;
+      clip.pause();
+      speakText(lower, 'ru-RU', done);
+    };
+    clip.addEventListener('error', onError, { once: true });
+    clip.addEventListener('ended', () => {
+      if (run !== audioRun || recording !== clip) return;
+      recording = undefined;
+      done?.();
+    }, { once: true });
+    clip.play().catch(onError);
+  }
+
+  function after(delay, next) {
+    audioTimer = setTimeout(() => { if (run === audioRun) next(); }, delay);
+  }
+
+  function playCard() {
+    const { word, meaning } = words[currentIndex];
+    playWord(word, continuous ? () => after(250, () => speakText(meaning, 'en-US', advance)) : undefined);
+  }
+
+  function advance() {
+    if (currentIndex === endIndex) {
+      playing = false;
+      updateSequenceControl();
+      return;
+    }
+    after(700, () => {
+      openWord(currentIndex + 1);
+      render();
+      playCard();
+    });
+  }
+
+  if (example === undefined) playCard();
+  else speakText(example, 'ru-RU');
 }
 
 function loadWidget() {
@@ -347,8 +433,7 @@ async function toggleVideo(buttonElement) {
   const link = `https://youglish.com/pronounce/${encodeURIComponent(word)}/russian`;
   const id = `youglish-player-${++widgetId}`;
   stopAudio();
-  const sequence = app.querySelector('[data-action="sequence"]');
-  sequence.textContent = '聞き流す';
+  updateSequenceControl();
   panel.hidden = false;
   buttonElement.setAttribute('aria-expanded', 'true');
   panel.innerHTML = `<p class="meta" role="status">動画を検索中…</p>
@@ -391,21 +476,13 @@ const actions = {
     currentIndex = Number(dataset.index) * sectionSize;
     go('listen');
   },
-  previous: () => { currentIndex -= 1; go('listen'); },
-  next: () => { currentIndex += 1; go('listen'); },
-  speak: () => { speak(words[currentIndex].word); app.querySelector('[data-action="sequence"]').textContent = '聞き流す'; },
+  previous: () => turnPage(-1),
+  next: () => turnPage(1),
+  speak: () => playAudio(),
   'speak-example': ({ dataset }) => {
-    speak(words[currentIndex].examples[Number(dataset.index)].ru);
-    app.querySelector('[data-action="sequence"]').textContent = '聞き流す';
+    playAudio({ example: words[currentIndex].examples[Number(dataset.index)].ru });
   },
-  sequence: () => {
-    if (playing) {
-      stopAudio();
-      render();
-    } else {
-      speak(words[currentIndex].word, true);
-    }
-  },
+  sequence: toggleSequence,
   video: toggleVideo,
   'quiz-screen': () => { quiz = null; go('quiz'); },
   'start-quiz': () => {
@@ -431,6 +508,24 @@ app.addEventListener('click', (event) => {
 });
 app.addEventListener('change', (event) => {
   if (event.target.id === 'audio-rate') audioRate = Number(event.target.value);
+  if (event.target.id === 'read-on-turn') {
+    readOnTurn = event.target.checked;
+    saveProgress();
+  }
+});
+document.addEventListener('keydown', (event) => {
+  if (screen !== 'listen' || event.defaultPrevented || event.isComposing
+    || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const target = event.target;
+  if (target.closest?.('input, select, textarea, [contenteditable]')) return;
+
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    event.preventDefault();
+    if (!event.repeat) turnPage(event.key === 'ArrowLeft' ? -1 : 1);
+  } else if ((event.code === 'Space' || event.key === ' ') && !target.closest?.('button, a[href]')) {
+    event.preventDefault();
+    if (!event.repeat) toggleSequence();
+  }
 });
 
 async function initialize() {
