@@ -116,13 +116,22 @@ function homeView() {
     </div>`;
 }
 
+function exampleCredit(source) {
+  if (!source) return '';
+  const link = ({ id, author }, label) =>
+    `<a href="https://tatoeba.org/en/sentences/show/${Number(id)}" target="_blank" rel="noopener">${label} ${escape(author)}</a>`;
+  return `<p class="meta example-credit">Tatoeba · ${link(source.ru, '露文')} · ${link(source.en, '英訳')} · <a href="https://creativecommons.org/licenses/by/2.0/fr/" target="_blank" rel="noopener">CC BY 2.0 FR</a></p>`;
+}
+
 function listenView() {
   const word = words[currentIndex];
   const section = sections[selectedSection];
   const position = currentIndex % sectionSize;
-  const definitions = word.examples.map(({ ru, en }, index) => `<div class="example">
+  const definitions = word.examples.map(({ ru, en, short, source }, index) => `<div class="example">
+    ${short ? '<h3 class="example-title">短い例文</h3>' : ''}
     <p lang="ru">${escape(ru)}</p><p class="meta" lang="en">${escape(en)}</p>
-    ${button('例文を聴く', 'speak-example', 'quiet', `data-index="${index}"`)}
+    ${button('例文を聴く', 'speak-example', 'quiet', `data-index="${index}"${short ? ' aria-label="短い例文を聴く"' : ''}`)}
+    ${exampleCredit(source)}
   </div>`).join('');
   return `${heading('聴く', `セクション ${selectedSection + 1} · ${sectionTitle(selectedSection)}`)}
     <article class="card word-card">
@@ -137,24 +146,24 @@ function listenView() {
       <div id="audio-status" class="meta" role="status"></div>
       ${prepositionRecordings.has(word.word.toLowerCase()) ? '<a class="meta" href="./audio/ATTRIBUTION.md" target="_blank" rel="noopener">発音音源の出典</a>' : ''}
       <div id="youglish-panel" hidden></div>
-      ${definitions}
-    </article>
-    <div class="controls">
-      ${button('前の語', 'previous', 'secondary', `aria-keyshortcuts="ArrowLeft" ${currentIndex === 0 ? 'disabled' : ''}`)}
-      ${button('次の語', 'next', 'secondary', `aria-keyshortcuts="ArrowRight" ${currentIndex === words.length - 1 ? 'disabled' : ''}`)}
-      ${button(playing ? '停止' : sequenceLabel, 'sequence', 'secondary', 'aria-keyshortcuts="Space"')}
-      <div class="control-field">
-        <label for="audio-rate">速度</label>
-        <select id="audio-rate">
-          ${[0.75, 1, 1.25, 1.5].map((rate) => `<option value="${rate}"${rate === audioRate ? ' selected' : ''}>${rate} 倍</option>`).join('')}
-        </select>
+      <div class="controls">
+        ${button('前の語', 'previous', 'secondary', `aria-keyshortcuts="ArrowLeft" ${currentIndex === 0 ? 'disabled' : ''}`)}
+        ${button('次の語', 'next', 'secondary', `aria-keyshortcuts="ArrowRight" ${currentIndex === words.length - 1 ? 'disabled' : ''}`)}
+        ${button(playing ? '停止' : sequenceLabel, 'sequence', 'secondary', 'aria-keyshortcuts="Space"')}
+        <div class="control-field">
+          <label for="audio-rate">速度</label>
+          <select id="audio-rate">
+            ${[0.75, 1, 1.25, 1.5].map((rate) => `<option value="${rate}"${rate === audioRate ? ' selected' : ''}>${rate} 倍</option>`).join('')}
+          </select>
+        </div>
+        <label class="control-field" for="read-on-turn">
+          <input type="checkbox" id="read-on-turn"${readOnTurn ? ' checked' : ''}>
+          ページ送りで発音
+        </label>
       </div>
-      <label class="control-field" for="read-on-turn">
-        <input type="checkbox" id="read-on-turn"${readOnTurn ? ' checked' : ''}>
-        ページ送りで発音
-      </label>
-    </div>
-    <p class="meta key-hint">スペースで再生・停止 · ← / → で前後の語</p>`;
+      <p class="meta key-hint">スペースで再生・停止 · ← / → で前後の語</p>
+      ${definitions}
+    </article>`;
 }
 
 function shuffled(items) {
@@ -528,6 +537,23 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
+async function addShortExamples() {
+  try {
+    const response = await fetch('./short-examples.json');
+    if (!response.ok) return;
+    const additions = await response.json();
+    if (!Array.isArray(additions)) return;
+    for (const { id, word, ru, en, source } of additions) {
+      const entry = byId.get(id);
+      if (entry?.word !== word || !Array.isArray(entry?.examples)
+        || typeof ru !== 'string' || typeof en !== 'string') continue;
+      entry.examples.push({ ru, en, source, short: true });
+    }
+  } catch {
+    // The original examples remain available if the supplementary file is missing.
+  }
+}
+
 async function initialize() {
   window.speechSynthesis?.getVoices();
   try {
@@ -540,6 +566,7 @@ async function initialize() {
     words = await response.json();
     if (!Array.isArray(words) || !words.length) throw new Error('Word data is empty');
     byId = new Map(words.map((word) => [word.id, word]));
+    if (!demo) await addShortExamples();
     for (let start = 0; start < words.length; start += sectionSize) {
       sections.push(words.slice(start, start + sectionSize));
     }

@@ -1,17 +1,17 @@
 :root {
   color-scheme: dark;
   font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
-  --ink: #f0f5ed;
-  --muted: #afbfb4;
-  --paper: #101a15;
-  --surface: #192922;
-  --surface-hover: #233a2e;
-  --line: #385044;
-  --rail: #14241d;
-  --pine: #173d32;
-  --pine-hover: #245144;
-  --mint: #d8f596;
-  --focus: #bce992;
+  --ink: #f3f6ff;
+  --muted: #b4bfd7;
+  --paper: #0c1426;
+  --surface: #152139;
+  --surface-hover: #1e3050;
+  --line: #354868;
+  --rail: #101a30;
+  --hero: #1b3057;
+  --hero-hover: #29436e;
+  --accent: #abc7ff;
+  --focus: #acbfff;
   --radius: 20px;
 }
 
@@ -111,7 +111,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   padding: 32px 20px;
   border-inline-end: 1px solid var(--line);
   background: var(--rail);
-  color: #f9fbf4;
+  color: #f7f9ff;
 }
 
 .brand {
@@ -128,8 +128,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   height: 42px;
   place-items: center;
   border-radius: 12px;
-  background: var(--mint);
-  color: var(--pine);
+  background: var(--accent);
+  color: var(--hero);
   font-family: Georgia, "Times New Roman", serif;
   font-size: 1.85rem;
   font-weight: 700;
@@ -143,7 +143,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 .brand-name span {
-  color: #d6e3d9;
+  color: #d5dff3;
   font-variant-numeric: tabular-nums;
 }
 
@@ -162,7 +162,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   border: 1px solid transparent;
   border-radius: 12px;
   background: transparent;
-  color: #e2ece4;
+  color: #e3ebfb;
   font-size: .89rem;
   font-weight: 650;
   transition: color 140ms, background-color 140ms;
@@ -173,13 +173,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 .navigation button:focus-visible {
-  outline-color: var(--mint);
+  outline-color: var(--accent);
 }
 
 .navigation button:is([aria-current="page"], [aria-selected="true"], .active) {
-  border-color: #506c5b;
-  background: #294436;
-  color: var(--mint);
+  border-color: #546c9c;
+  background: #263e65;
+  color: var(--accent);
 }
 
 .nav-icon {
@@ -312,8 +312,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  background: var(--pine);
-  color: #f9fbf4;
+  background: var(--hero);
+  color: #f7f9ff;
 }
 
 .hero::before {
@@ -324,7 +324,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   width: 36rem;
   height: 36rem;
   border-radius: 50%;
-  background: repeating-radial-gradient(circle at center, transparent 0 24px, #adcfb122 25px 26px, transparent 27px 35px);
+  background: repeating-radial-gradient(circle at center, transparent 0 24px, #a8c4ff2b 25px 26px, transparent 27px 35px);
   clip-path: polygon(54% 0, 100% 0, 100% 100%, 10% 100%);
   content: "";
   pointer-events: none;
@@ -340,27 +340,27 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 .hero p, .hero .meta {
-  color: #e1eadd;
+  color: #e0e9fb;
 }
 
 .hero .button.primary {
-  border-color: var(--mint);
-  background: var(--mint);
-  color: #203821;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #102243;
 }
 
 .hero .button.primary:hover:not(:disabled) {
-  background: #e6fabe;
+  background: #c7dbff;
 }
 
 .hero .button.secondary, .hero .button.quiet {
-  border-color: #79978a;
-  background: var(--pine-hover);
+  border-color: #718bb9;
+  background: var(--hero-hover);
   color: #fff;
 }
 
 .hero :focus-visible {
-  outline-color: var(--mint);
+  outline-color: var(--accent);
 }
 
 .hero-details {
@@ -376,7 +376,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 .hero .eyebrow {
-  color: var(--mint);
+  color: var(--accent);
 }
 
 .card, .word-card, .empty-state {
@@ -398,13 +398,23 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 .example {
   padding: 1rem;
-  border-inline-start: 3px solid #9ec18d;
+  border-inline-start: 3px solid #91abf4;
   border-radius: 0 10px 10px 0;
-  background: #22392e;
+  background: #1d2e4a;
 }
 
 .example > * + * {
   margin-top: .3rem;
+}
+
+.example-title {
+  font-size: .85rem;
+  color: var(--accent);
+}
+
+.example-credit {
+  font-size: .73rem;
+  overflow-wrap: anywhere;
 }
 
 .section-grid {
@@ -426,11 +436,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 .section-card:hover:where(button, a), .section-card:focus-within {
-  border-color: #7a9c85;
+  border-color: #7895cf;
 }
 
 .section-card:is([aria-selected="true"], [aria-pressed="true"], .active) {
-  border-color: #83a48d;
+  border-color: #819cdb;
   background: var(--surface-hover);
 }
 
@@ -452,42 +462,42 @@ progress {
   overflow: hidden;
   border: 0;
   border-radius: 99px;
-  background: #344b3e;
-  color: #aacc87;
-  accent-color: #aacc87;
+  background: #344a6d;
+  color: #9ab8fa;
+  accent-color: #9ab8fa;
 }
 
 progress::-webkit-progress-bar {
   border-radius: 99px;
-  background: #344b3e;
+  background: #344a6d;
 }
 
 progress::-webkit-progress-value {
   border-radius: 99px;
-  background: #aacc87;
+  background: #9ab8fa;
 }
 
 progress::-moz-progress-bar {
   border-radius: 99px;
-  background: #aacc87;
+  background: #9ab8fa;
 }
 
 .hero progress {
-  background: #496959;
-  color: var(--mint);
-  accent-color: var(--mint);
+  background: #496490;
+  color: var(--accent);
+  accent-color: var(--accent);
 }
 
 .hero progress::-webkit-progress-bar {
-  background: #496959;
+  background: #496490;
 }
 
 .hero progress::-webkit-progress-value {
-  background: var(--mint);
+  background: var(--accent);
 }
 
 .hero progress::-moz-progress-bar {
-  background: var(--mint);
+  background: var(--accent);
 }
 
 .actions, .controls {
@@ -511,7 +521,7 @@ label.control-field {
   width: 1rem;
   height: 1rem;
   margin: 0;
-  accent-color: var(--mint);
+  accent-color: var(--accent);
 }
 
 .key-hint {
@@ -538,24 +548,24 @@ label.control-field {
 }
 
 .button:hover:not(:disabled), .button.secondary:hover:not(:disabled), input[type="file"]::file-selector-button:hover {
-  border-color: #809d87;
+  border-color: #849ed1;
   background: var(--surface-hover);
 }
 
 .button.primary {
-  border-color: var(--mint);
-  background: var(--mint);
-  color: #203821;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #102243;
 }
 
 .button.primary:hover:not(:disabled) {
-  border-color: #e6fabe;
-  background: #e6fabe;
+  border-color: #c7dbff;
+  background: #c7dbff;
 }
 
 .hero .button.secondary:hover:not(:disabled), .hero .button.quiet:hover:not(:disabled) {
-  border-color: var(--pine-hover);
-  background: var(--pine-hover);
+  border-color: var(--hero-hover);
+  background: var(--hero-hover);
   color: #fff;
 }
 
@@ -572,7 +582,7 @@ select, input[type="search"], input[type="text"] {
   max-width: 100%;
   min-height: 44px;
   padding: .35rem .65rem;
-  border: 1px solid #66816e;
+  border: 1px solid #6b83b4;
   border-radius: 9px;
   background: var(--surface);
   color: var(--ink);
@@ -599,7 +609,7 @@ input[type="file"]::file-selector-button {
   width: 100%;
   min-height: 52px;
   padding: .8rem 1rem;
-  border: 1px solid #587260;
+  border: 1px solid #5974a3;
   border-radius: 12px;
   background: var(--surface);
   color: var(--ink);
@@ -607,7 +617,7 @@ input[type="file"]::file-selector-button {
 }
 
 .option:hover:not(:disabled) {
-  border-color: #88b098;
+  border-color: #8ca8e0;
   background: var(--surface-hover);
 }
 
@@ -643,10 +653,10 @@ input[type="file"]::file-selector-button {
 
 .notice {
   padding: .75rem .95rem;
-  border: 1px solid #51775e;
+  border: 1px solid #526f9e;
   border-radius: 10px;
-  background: #253d30;
-  color: #e1f1e4;
+  background: #1e3457;
+  color: #e1edff;
 }
 
 .notice:is(.error, [role="alert"]) {
