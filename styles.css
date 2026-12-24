@@ -412,6 +412,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   color: var(--accent);
 }
 
+.example-ipa {
+  color: var(--accent);
+  font-size: .9rem;
+  overflow-wrap: anywhere;
+}
+
 .example-credit {
   font-size: .73rem;
   overflow-wrap: anywhere;

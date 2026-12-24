@@ -127,9 +127,11 @@ function listenView() {
   const word = words[currentIndex];
   const section = sections[selectedSection];
   const position = currentIndex % sectionSize;
-  const definitions = word.examples.map(({ ru, en, short, source }, index) => `<div class="example">
+  const definitions = word.examples.map(({ ru, en, stressed, ipa, short, source }, index) => `<div class="example">
     ${short ? '<h3 class="example-title">短い例文</h3>' : ''}
-    <p lang="ru">${escape(ru)}</p><p class="meta" lang="en">${escape(en)}</p>
+    <p lang="ru">${escape(typeof stressed === 'string' && stressed ? stressed : ru)}</p>
+    ${typeof ipa === 'string' && ipa ? `<p class="example-ipa">IPA <span lang="ru-fonipa">[${escape(ipa)}]</span></p>` : ''}
+    <p class="meta" lang="en">${escape(en)}</p>
     ${button('例文を聴く', 'speak-example', 'quiet', `data-index="${index}"${short ? ' aria-label="短い例文を聴く"' : ''}`)}
     ${exampleCredit(source)}
   </div>`).join('');
@@ -543,11 +545,11 @@ async function addShortExamples() {
     if (!response.ok) return;
     const additions = await response.json();
     if (!Array.isArray(additions)) return;
-    for (const { id, word, ru, en, source } of additions) {
+    for (const { id, word, ru, en, stressed, ipa, source } of additions) {
       const entry = byId.get(id);
       if (entry?.word !== word || !Array.isArray(entry?.examples)
         || typeof ru !== 'string' || typeof en !== 'string') continue;
-      entry.examples.push({ ru, en, source, short: true });
+      entry.examples.push({ ru, en, stressed, ipa, source, short: true });
     }
   } catch {
     // The original examples remain available if the supplementary file is missing.
