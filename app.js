@@ -102,20 +102,32 @@ function button(label, action, className = 'secondary', attributes = '') {
   return `<button type="button" class="button ${className}" data-action="${action}" ${attributes}>${label}</button>`;
 }
 
+function mascotView() {
+  return `<figure class="mascot">
+    <div class="mascot-portrait">
+      <img src="./assets/manushka.webp" width="1254" height="1254" decoding="async" alt="">
+    </div>
+    <figcaption class="mascot-caption"><span lang="ru">Манушка</span><span>マヌーシュカ</span></figcaption>
+  </figure>`;
+}
+
 function homeView() {
   const learned = Object.keys(progress).length;
   const total = number.format(words.length);
   const missed = missedWords().length;
   return `${heading('ロシア語を学ぶ', demo ? 'サンプル教材' : '')}
-    <div class="hero"><div class="hero-details">
-      <p class="eyebrow">学習の進み具合</p>
-      <h2>${number.format(learned)} <span class="meta">/ ${total} 語</span></h2>
-      <progress value="${learned}" max="${words.length}" aria-label="全体の学習進捗"></progress>
-      <div class="actions">
+    <div class="hero hero-with-mascot">
+      <div class="hero-details">
+        <p class="eyebrow">学習の進み具合</p>
+        <h2>${number.format(learned)} <span class="meta">/ ${total} 語</span></h2>
+        <progress value="${learned}" max="${words.length}" aria-label="全体の学習進捗"></progress>
+      </div>
+      ${mascotView()}
+      <div class="actions hero-actions">
         ${button(learned ? '続きから聴く' : '学習を始める', 'resume', 'primary')}
         ${button('今日の5問', 'daily-quiz', 'secondary')}
       </div>
-    </div></div>
+    </div>
     <div class="section-heading"><h2>学習範囲</h2>${missed ? `<p>復習する単語 ${number.format(missed)} 語</p>` : ''}</div>
     <div class="section-grid">
       ${sections.map((section, index) => {
@@ -303,14 +315,17 @@ function typingView() {
   if (index === items.length) {
     const remaining = sections[section].length - typingOffsets[section];
     return `${heading('タイピング練習', `${sectionTitle(section)} 番`)}
-      <div class="hero typing-result"><div class="hero-details">
-        <h2>セット完了</h2>
-        <p>${items.length}語を${repetitions}回ずつ入力しました。</p>
-        <div class="actions">
+      <div class="hero hero-with-mascot typing-result">
+        <div class="hero-details">
+          <h2>セット完了</h2>
+          <p>${items.length}語を${repetitions}回ずつ入力しました。</p>
+        </div>
+        ${mascotView()}
+        <div class="actions hero-actions">
           ${button(remaining ? `次の${Math.min(remaining, typingSetSize)}語` : 'この範囲を最初から練習', 'typing-next', 'primary')}
           ${button('範囲を選ぶ', 'typing-reset')}
         </div>
-      </div></div>`;
+      </div>`;
   }
 
   return `${heading('タイピング練習', `${sectionTitle(section)} 番`)}
