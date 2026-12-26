@@ -665,6 +665,11 @@ const actions = {
 };
 
 for (const item of navigation) item.addEventListener('click', () => go(item.dataset.screen));
+document.querySelector('#brand-home').addEventListener('click', (event) => {
+  if (!words.length || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault();
+  go('home');
+});
 app.addEventListener('click', (event) => {
   const trigger = event.target.closest('[data-action]');
   if (trigger) actions[trigger.dataset.action]?.(trigger);

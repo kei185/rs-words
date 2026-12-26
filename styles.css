@@ -118,7 +118,16 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   display: flex;
   align-items: center;
   gap: .75rem;
+  width: fit-content;
+  max-width: 100%;
   padding-inline: 6px;
+  border-radius: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.brand:hover .brand-title {
+  color: var(--accent);
 }
 
 .brand-mark {
@@ -137,14 +146,18 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 .brand-name {
+  display: grid;
+  gap: .15rem;
+  min-width: 0;
   font-size: 1rem;
   font-weight: 750;
-  white-space: nowrap;
+  line-height: 1.2;
 }
 
-.brand-name span {
-  color: #d5dff3;
-  font-variant-numeric: tabular-nums;
+.brand-description {
+  color: var(--muted);
+  font-size: .74rem;
+  font-weight: 600;
 }
 
 .navigation {
