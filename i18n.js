@@ -1,8 +1,6 @@
 const english = {
-  'マヌーシュカのロシア語単語帳': 'Manushka’s Russian Vocabulary',
-  'マヌーシュカのロシア語単語帳 ホーム': 'Manushka’s Russian Vocabulary home',
-  'マヌーシュカ': 'Manushka',
   'ロシア語単語帳': 'Russian Vocabulary',
+  'ロシア語単語帳 ホーム': 'Russian Vocabulary home',
   '学習画面に移動': 'Skip to learning area',
   '学習メニュー': 'Study navigation',
   '表示言語': 'Display language',

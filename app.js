@@ -70,7 +70,7 @@ function translationFor(entry, legacyKey) {
 function updateLanguageUi() {
   number = new Intl.NumberFormat(locale);
   document.documentElement.lang = locale;
-  document.title = t('マヌーシュカのロシア語単語帳');
+  document.title = t('ロシア語単語帳');
   languageSelect.value = locale;
   for (const element of document.querySelectorAll('[data-i18n]')) {
     element.textContent = t(element.dataset.i18n);
@@ -168,12 +168,9 @@ function button(label, action, className = 'secondary', attributes = '') {
 }
 
 function mascotView() {
-  return `<figure class="mascot">
-    <div class="mascot-portrait">
-      <img src="./assets/manushka.webp" width="1254" height="1254" decoding="async" alt="">
-    </div>
-    <figcaption class="mascot-caption"><span lang="ru">Манушка</span><span>${t('マヌーシュカ')}</span></figcaption>
-  </figure>`;
+  return `<div class="mascot" aria-hidden="true">
+    <img src="./assets/manushka.webp" width="1254" height="1254" decoding="async" alt="">
+  </div>`;
 }
 
 function homeView() {
