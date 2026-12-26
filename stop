@@ -1,0 +1,42 @@
+#!/bin/sh
+set -eu
+
+cd "$(dirname "$0")"
+port=8000
+
+if ! command -v lsof >/dev/null 2>&1; then
+  echo '停止には lsof が必要です。起動した端末で Ctrl+C を押してください。' >&2
+  exit 1
+fi
+
+listener() {
+  lsof -nP -a -t "-iTCP@127.0.0.1:$port" -sTCP:LISTEN "$@"
+}
+
+pid=$(listener || true)
+case "$pid" in
+  '') echo 'ローカルサーバーは停止しています。'; exit 0 ;;
+  *[!0-9]*) echo "ポート $port のサーバーを一つに特定できませんでした。" >&2; exit 1 ;;
+esac
+
+server_dir=$(lsof -a -p "$pid" -d cwd -Fn | sed -n 's/^n//p')
+server_command=$(ps -ww -p "$pid" -o command= || true)
+case "$server_command" in
+  *" -m http.server $port --bind 127.0.0.1")
+    if [ -n "$server_dir" ] && [ "$server_dir/app.js" -ef app.js ] && listener -p "$pid" >/dev/null; then
+      kill -TERM "$pid"
+      for attempt in 1 2 3 4 5 6 7 8 9 10; do
+        if ! listener -p "$pid" >/dev/null; then
+          echo 'ローカルサーバーを停止しました。'
+          exit 0
+        fi
+        sleep 0.1
+      done
+      echo "停止信号を送りました。ポート $port が閉じるまでお待ちください。" >&2
+      exit 1
+    fi
+    ;;
+esac
+
+echo "ポート $port は別のプロセスが使っています。" >&2
+exit 1
