@@ -244,6 +244,22 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   transform: rotate(40deg);
 }
 
+.nav-typing::before {
+  inset: 4px 1px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+}
+
+.nav-typing::after {
+  top: 7px;
+  left: 5px;
+  width: 2px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  box-shadow: 4px 0 currentColor, 8px 0 currentColor, 2px 4px currentColor, 6px 4px currentColor;
+}
+
 .nav-review::before {
   inset: 3px;
   border: 1.5px solid currentColor;
@@ -300,7 +316,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   margin-bottom: .85rem;
 }
 
-.hero, .card, .word-card, .empty-state {
+.hero, .card, .word-card, .empty-state, .typing-card {
   display: grid;
   align-content: start;
   gap: .9rem;
@@ -379,7 +395,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   color: var(--accent);
 }
 
-.card, .word-card, .empty-state {
+.card, .word-card, .empty-state, .typing-card {
   border: 1px solid var(--line);
   background: var(--surface);
 }
@@ -676,6 +692,110 @@ input[type="file"]::file-selector-button {
   justify-items: start;
 }
 
+.typing-card {
+  min-width: 0;
+}
+
+.typing-settings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .85rem;
+}
+
+.typing-settings > :not(.typing-field) {
+  grid-column: 1 / -1;
+}
+
+.typing-field {
+  display: grid;
+  gap: .35rem;
+  min-width: 0;
+}
+
+.typing-field select {
+  width: 100%;
+}
+
+.typing-progress, .typing-repeat {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .35rem .75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.typing-target {
+  display: grid;
+  align-content: center;
+  gap: .35rem;
+  padding: clamp(.85rem, 3vw, 1.5rem);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--hero);
+}
+
+.typing-target > p {
+  color: #e0e9fb;
+  overflow-wrap: anywhere;
+}
+
+.typing-repeat {
+  color: var(--muted);
+  font-size: .9rem;
+}
+
+.typing-repeat progress {
+  flex: 1 1 7rem;
+  max-width: 16rem;
+  margin: 0;
+}
+
+.typing-form {
+  display: grid;
+  gap: .4rem;
+  min-width: 0;
+}
+
+.typing-input-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .5rem;
+  align-items: stretch;
+}
+
+#typing-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  background: var(--paper);
+  font-size: 1.12rem;
+}
+
+#typing-input[aria-invalid="true"] {
+  border-color: #e8a598;
+}
+
+.typing-feedback {
+  min-height: 1.5em;
+  color: var(--muted);
+  font-size: .9rem;
+}
+
+.typing-feedback[data-result="valid"] {
+  color: #c1ebcd;
+}
+
+.typing-feedback[data-result="invalid"] {
+  color: #ffd0c5;
+}
+
+.typing-result {
+  display: grid;
+  justify-items: start;
+  gap: .75rem;
+}
+
 .workspace iframe {
   max-width: 100%;
 }
@@ -713,7 +833,7 @@ input[type="file"]::file-selector-button {
     right: 0;
     bottom: 0;
     left: 0;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 1px;
     padding: .35rem max(6px, env(safe-area-inset-right)) calc(.35rem + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
     border-top: 1px solid var(--line);
@@ -728,7 +848,11 @@ input[type="file"]::file-selector-button {
     min-height: 54px;
     padding: .3rem .05rem;
     border-radius: 10px;
-    font-size: .72rem;
+    font-size: clamp(.58rem, 3.25vw, .72rem);
+  }
+
+  .navigation button > span:last-child {
+    white-space: nowrap;
   }
 
   .workspace {
@@ -738,6 +862,13 @@ input[type="file"]::file-selector-button {
 
   .section-grid {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  }
+}
+
+@media (max-width: 530px) {
+  .typing-card {
+    gap: .75rem;
+    padding: clamp(.7rem, 3.7vw, 1rem);
   }
 }
 

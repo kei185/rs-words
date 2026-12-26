@@ -3,8 +3,10 @@ const announcement = document.querySelector('#announcement');
 const navigation = [...document.querySelectorAll('[data-screen]')];
 const sectionSize = 100;
 const number = new Intl.NumberFormat('ja-JP');
-const validScreens = ['home', 'listen', 'quiz', 'review'];
+const validScreens = ['home', 'listen', 'quiz', 'typing', 'review'];
 const sequenceLabel = '聞き流す（単語と意味）';
+const typingSetSize = 5;
+const typingRepeatChoices = [2, 3, 5];
 const prepositionRecordings = new Map([
   ['в', './audio/ru-v.mp3'],
   ['к', './audio/ru-k.mp3'],
@@ -21,6 +23,10 @@ let currentIndex = 0;
 let progress = {};
 let screen = 'home';
 let quiz = null;
+let typingSession = null;
+let typingSection;
+let typingRepetitions = 3;
+const typingOffsets = {};
 let audioRun = 0;
 let audioTimer;
 let recording;
@@ -46,6 +52,12 @@ function loadProgress() {
     currentIndex = Math.max(0, words.findIndex(({ id }) => id === saved.lastId));
     selectedSection = Math.floor(currentIndex / sectionSize);
     if (typeof saved.readOnTurn === 'boolean') readOnTurn = saved.readOnTurn;
+    if (typingRepeatChoices.includes(saved.typingRepetitions)) typingRepetitions = saved.typingRepetitions;
+    if (Number.isInteger(saved.typingSection) && sections[saved.typingSection]) typingSection = saved.typingSection;
+    for (const [index, section] of sections.entries()) {
+      const offset = saved.typingOffsets?.[index];
+      if (Number.isInteger(offset) && offset >= 0 && offset <= section.length) typingOffsets[index] = offset;
+    }
   } catch {
     // Learning still works when storage is unavailable.
   }
@@ -53,7 +65,9 @@ function loadProgress() {
 
 function saveProgress() {
   try {
-    localStorage.setItem(storageKey, JSON.stringify({ progress, lastId: words[currentIndex].id, readOnTurn }));
+    localStorage.setItem(storageKey, JSON.stringify({
+      progress, lastId: words[currentIndex].id, readOnTurn, typingSection, typingRepetitions, typingOffsets,
+    }));
   } catch {
     announcement.textContent = 'このブラウザでは学習履歴を保存できません。';
   }
@@ -248,7 +262,73 @@ function reviewView() {
       ${button('テストへ', 'quiz-screen', 'primary')}</div>`}`;
 }
 
-const views = { home: homeView, listen: listenView, quiz: quizView, review: reviewView };
+function typingPrompt({ items, index, repeated, repetitions }) {
+  const { word, meaning } = items[index];
+  return `<div class="typing-progress">
+      <span class="meta">${index + 1} / ${items.length} 語</span>
+      <progress value="${index}" max="${items.length}" aria-label="セットの進捗"></progress>
+    </div>
+    <div class="typing-target">
+      <h2 class="word" id="typing-target-word" lang="ru">${escape(word)}</h2>
+      <p class="meta" lang="en">${escape(meaning)}</p>
+    </div>
+    <div class="typing-repeat">
+      <span class="typing-repeat-count">${repeated} / ${repetitions} 回</span>
+      <progress value="${repeated}" max="${repetitions}" aria-label="この単語を入力できた回数"></progress>
+    </div>`;
+}
+
+function typingView() {
+  if (!typingSession) {
+    const sectionIndex = typingSection ?? selectedSection;
+    return `${heading('タイピング練習', '1セット5語。正しく打てた回だけ数えます。')}
+      <div class="card typing-card">
+        <form id="typing-settings" class="typing-settings">
+          <label class="typing-field" for="typing-section">練習範囲
+            <select id="typing-section" name="section">
+              ${sections.map((_, index) => `<option value="${index}"${index === sectionIndex ? ' selected' : ''}>${sectionTitle(index)} 番</option>`).join('')}
+            </select>
+          </label>
+          <label class="typing-field" for="typing-repetitions">1語あたり
+            <select id="typing-repetitions" name="repetitions">
+              ${typingRepeatChoices.map((count) => `<option value="${count}"${count === typingRepetitions ? ' selected' : ''}>${count} 回</option>`).join('')}
+            </select>
+          </label>
+          <div class="actions"><button type="submit" class="button primary">練習を始める</button></div>
+        </form>
+      </div>`;
+  }
+
+  const { section, items, index, repetitions } = typingSession;
+  if (index === items.length) {
+    const remaining = sections[section].length - typingOffsets[section];
+    return `${heading('タイピング練習', `${sectionTitle(section)} 番`)}
+      <div class="hero typing-result"><div class="hero-details">
+        <h2>セット完了</h2>
+        <p>${items.length}語を${repetitions}回ずつ入力しました。</p>
+        <div class="actions">
+          ${button(remaining ? `次の${Math.min(remaining, typingSetSize)}語` : 'この範囲を最初から練習', 'typing-next', 'primary')}
+          ${button('範囲を選ぶ', 'typing-reset')}
+        </div>
+      </div></div>`;
+  }
+
+  return `${heading('タイピング練習', `${sectionTitle(section)} 番`)}
+    <article class="card typing-card">
+      <div id="typing-current">${typingPrompt(typingSession)}</div>
+      <form id="typing-form" class="typing-form">
+        <label for="typing-input">ロシア語を入力</label>
+        <div class="typing-input-row">
+          <input id="typing-input" name="answer" type="text" lang="ru" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="typing-target-word typing-feedback">
+          <button type="submit" class="button primary">確認する</button>
+        </div>
+        <p id="typing-feedback" class="typing-feedback meta" role="status" aria-atomic="true"></p>
+      </form>
+      <div class="actions">${button('範囲を選ぶ', 'typing-reset', 'quiet')}</div>
+    </article>`;
+}
+
+const views = { home: homeView, listen: listenView, quiz: quizView, typing: typingView, review: reviewView };
 
 function closeVideo() {
   widget?.close();
@@ -281,6 +361,7 @@ function go(target) {
   if (target === 'listen') openWord(currentIndex);
   render(true);
   window.scrollTo(0, 0);
+  if (target === 'typing') app.querySelector('#typing-input')?.focus({ preventScroll: true });
 }
 
 function audioStatus(message) {
@@ -481,6 +562,60 @@ function answerQuestion(optionIndex) {
   app.querySelector('[data-action="next-question"]').focus();
 }
 
+function startTyping(section, repetitions) {
+  const source = sections[section];
+  if (!source || !typingRepeatChoices.includes(repetitions)) return;
+  typingSection = section;
+  typingRepetitions = repetitions;
+  const offset = typingOffsets[section] ?? 0;
+  const start = offset < source.length ? offset : 0;
+  typingSession = { section, repetitions, start, items: source.slice(start, start + typingSetSize), index: 0, repeated: 0 };
+  saveProgress();
+  go('typing');
+}
+
+function normalizeTyping(text) {
+  return text.normalize('NFC').replaceAll('\u0301', '').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('ru');
+}
+
+function submitTyping(form) {
+  const session = typingSession;
+  const word = session?.items[session.index];
+  if (!word) return;
+  const input = form.elements.namedItem('answer');
+  const feedback = form.querySelector('#typing-feedback');
+  const typed = normalizeTyping(input.value);
+  if (typed !== normalizeTyping(word.word)) {
+    input.setAttribute('aria-invalid', 'true');
+    feedback.dataset.result = 'invalid';
+    feedback.textContent = typed ? 'つづりを見直して、もう一度入力してください。' : '表示された単語を入力してください。';
+    input.focus({ preventScroll: true });
+    return;
+  }
+
+  session.repeated += 1;
+  if (session.repeated === session.repetitions) {
+    progress[word.id] ??= 'seen';
+    session.index += 1;
+    session.repeated = 0;
+    typingOffsets[session.section] = session.start + session.index;
+    saveProgress();
+    if (session.index === session.items.length) {
+      go('typing');
+      return;
+    }
+  }
+
+  app.querySelector('#typing-current').innerHTML = typingPrompt(session);
+  input.value = '';
+  input.removeAttribute('aria-invalid');
+  feedback.dataset.result = 'valid';
+  feedback.textContent = session.repeated
+    ? `正しく入力できました。あと ${session.repetitions - session.repeated} 回。`
+    : '次の単語に進みました。';
+  input.focus({ preventScroll: true });
+}
+
 const actions = {
   resume: () => go('listen'),
   'open-section': ({ dataset }) => {
@@ -505,6 +640,8 @@ const actions = {
   answer: ({ dataset }) => answerQuestion(Number(dataset.index)),
   'next-question': () => { quiz.index += 1; render(true); },
   'retry-quiz': () => startQuiz(quiz.answers.filter(({ correct }) => !correct).map(({ id }) => byId.get(id)), '今回の間違い'),
+  'typing-next': () => startTyping(typingSession.section, typingSession.repetitions),
+  'typing-reset': () => { typingSession = null; go('typing'); },
   'review-quiz': () => startQuiz(missedWords(), '間違えた単語'),
   'review-word': ({ dataset }) => {
     currentIndex = words.findIndex(({ id }) => id === Number(dataset.id));
@@ -516,6 +653,23 @@ for (const item of navigation) item.addEventListener('click', () => go(item.data
 app.addEventListener('click', (event) => {
   const trigger = event.target.closest('[data-action]');
   if (trigger) actions[trigger.dataset.action]?.(trigger);
+});
+app.addEventListener('submit', (event) => {
+  const form = event.target;
+  if (form.id === 'typing-settings') {
+    event.preventDefault();
+    startTyping(Number(form.elements.namedItem('section').value), Number(form.elements.namedItem('repetitions').value));
+  } else if (form.id === 'typing-form') {
+    event.preventDefault();
+    submitTyping(form);
+  }
+});
+app.addEventListener('input', (event) => {
+  if (event.target.id !== 'typing-input' || !event.target.hasAttribute('aria-invalid')) return;
+  event.target.removeAttribute('aria-invalid');
+  const feedback = event.target.form.querySelector('#typing-feedback');
+  delete feedback.dataset.result;
+  feedback.textContent = '';
 });
 app.addEventListener('change', (event) => {
   if (event.target.id === 'audio-rate') audioRate = Number(event.target.value);
