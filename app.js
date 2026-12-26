@@ -1,8 +1,11 @@
+import { translate } from './i18n.js';
+
 const app = document.querySelector('#app');
 const announcement = document.querySelector('#announcement');
 const navigation = [...document.querySelectorAll('[data-screen]')];
+const languageSelect = document.querySelector('#language-select');
+const localeKey = 'rs-words:locale';
 const sectionSize = 100;
-const number = new Intl.NumberFormat('ja-JP');
 const validScreens = ['home', 'listen', 'quiz', 'typing', 'review'];
 const sequenceLabel = '聞き流す（単語と意味）';
 const typingSetSize = 5;
@@ -17,6 +20,10 @@ let words = [];
 let byId = new Map();
 let sections = [];
 let demo = false;
+let ready = false;
+let locale = 'ja';
+let translationLanguage = 'en';
+let number = new Intl.NumberFormat(locale);
 let storageKey;
 let selectedSection = 0;
 let currentIndex = 0;
@@ -40,6 +47,59 @@ let widgetId = 0;
 const escape = (value) => String(value).replace(/[&<>"']/g, (character) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 })[character]);
+const t = (message, values) => translate(locale, message, values);
+
+function languageTag(value) {
+  if (typeof value !== 'string') return undefined;
+  try {
+    return Intl.getCanonicalLocales(value.trim().replace(/^jp(?=-|$)/i, 'ja'))[0];
+  } catch {
+    return undefined;
+  }
+}
+
+function translationFor(entry, legacyKey) {
+  if (typeof entry.translation === 'string' && entry.translation.trim()) {
+    return { text: entry.translation, lang: translationLanguage };
+  }
+  const text = entry[legacyKey];
+  if (typeof text === 'string' && text.trim()) return { text, lang: 'en' };
+  return { text: t(legacyKey === 'meaning' ? '意味がありません' : '訳文がありません'), lang: locale };
+}
+
+function updateLanguageUi() {
+  number = new Intl.NumberFormat(locale);
+  document.documentElement.lang = locale;
+  document.title = t('マヌーシュカのロシア語単語帳');
+  languageSelect.value = locale;
+  for (const element of document.querySelectorAll('[data-i18n]')) {
+    element.textContent = t(element.dataset.i18n);
+  }
+  for (const element of document.querySelectorAll('[data-i18n-label]')) {
+    element.setAttribute('aria-label', t(element.dataset.i18nLabel));
+  }
+}
+
+function changeLocale(value) {
+  if ((value !== 'ja' && value !== 'en') || value === locale) return;
+  const fields = [...app.querySelectorAll('input[type="text"], select')].map(({ id, value }) => [id, value]);
+  locale = value;
+  try {
+    localStorage.setItem(localeKey, locale);
+  } catch {
+    // Language switching still works when storage is unavailable.
+  }
+  updateLanguageUi();
+  if (ready) {
+    render();
+    for (const [id, value] of fields) {
+      const field = document.getElementById(id);
+      if (field) field.value = value;
+    }
+  } else if (app.getAttribute('aria-busy') === 'false') {
+    showDataError();
+  }
+}
 
 function loadProgress() {
   try {
@@ -69,7 +129,7 @@ function saveProgress() {
       progress, lastId: words[currentIndex].id, readOnTurn, typingSection, typingRepetitions, typingOffsets,
     }));
   } catch {
-    announcement.textContent = 'このブラウザでは学習履歴を保存できません。';
+    announcement.textContent = t('このブラウザでは学習履歴を保存できません。');
   }
 }
 
@@ -87,7 +147,12 @@ function openWord(index) {
 
 function sectionTitle(index) {
   const section = sections[index];
-  return `${number.format(section[0].id)}〜${number.format(section.at(-1).id)}`;
+  const separator = locale === 'ja' ? '〜' : '–';
+  return `${number.format(section[0].id)}${separator}${number.format(section.at(-1).id)}`;
+}
+
+function rangeLabel(index) {
+  return t('{range} 番', { range: sectionTitle(index) });
 }
 
 function missedWords() {
@@ -95,11 +160,11 @@ function missedWords() {
 }
 
 function heading(title, subtitle = '') {
-  return `<div class="page-heading"><h1 tabindex="-1">${title}</h1>${subtitle ? `<p>${subtitle}</p>` : ''}</div>`;
+  return `<div class="page-heading"><h1 tabindex="-1">${escape(t(title))}</h1>${subtitle ? `<p>${escape(t(subtitle))}</p>` : ''}</div>`;
 }
 
 function button(label, action, className = 'secondary', attributes = '') {
-  return `<button type="button" class="button ${className}" data-action="${action}" ${attributes}>${label}</button>`;
+  return `<button type="button" class="button ${className}" data-action="${action}" ${attributes}>${escape(t(label))}</button>`;
 }
 
 function mascotView() {
@@ -107,7 +172,7 @@ function mascotView() {
     <div class="mascot-portrait">
       <img src="./assets/manushka.webp" width="1254" height="1254" decoding="async" alt="">
     </div>
-    <figcaption class="mascot-caption"><span lang="ru">Манушка</span><span>マヌーシュカ</span></figcaption>
+    <figcaption class="mascot-caption"><span lang="ru">Манушка</span><span>${t('マヌーシュカ')}</span></figcaption>
   </figure>`;
 }
 
@@ -118,9 +183,9 @@ function homeView() {
   return `${heading('ロシア語を学ぶ', demo ? 'サンプル教材' : '')}
     <div class="hero hero-with-mascot">
       <div class="hero-details">
-        <p class="eyebrow">学習の進み具合</p>
-        <h2>${number.format(learned)} <span class="meta">/ ${total} 語</span></h2>
-        <progress value="${learned}" max="${words.length}" aria-label="全体の学習進捗"></progress>
+        <p class="eyebrow">${t('学習の進み具合')}</p>
+        <h2>${number.format(learned)} <span class="meta">${t('/ {total} 語', { total })}</span></h2>
+        <progress value="${learned}" max="${words.length}" aria-label="${t('全体の学習進捗')}"></progress>
       </div>
       ${mascotView()}
       <div class="actions hero-actions">
@@ -128,68 +193,80 @@ function homeView() {
         ${button('今日の5問', 'daily-quiz', 'secondary')}
       </div>
     </div>
-    <div class="section-heading"><h2>学習範囲</h2>${missed ? `<p>復習する単語 ${number.format(missed)} 語</p>` : ''}</div>
+    <div class="section-heading"><h2>${t('学習範囲')}</h2>${missed ? `<p>${t('復習する単語 {count} 語', { count: number.format(missed) })}</p>` : ''}</div>
     <div class="section-grid">
       ${sections.map((section, index) => {
         const studied = section.filter(({ id }) => progress[id]).length;
         return `<button type="button" class="section-card" data-action="open-section" data-index="${index}">
-          <span class="section-number">セクション ${index + 1}</span>
+          <span class="section-number">${t('セクション {index}', { index: index + 1 })}</span>
           <span class="section-title">${sectionTitle(index)}</span>
-          <progress value="${studied}" max="${section.length}" aria-label="セクション ${index + 1} の学習進捗"></progress>
-          <span class="section-summary">${studied} / ${section.length} 語</span>
+          <progress value="${studied}" max="${section.length}" aria-label="${t('セクション {index} の学習進捗', { index: index + 1 })}"></progress>
+          <span class="section-summary">${t('{current} / {total} 語', { current: studied, total: section.length })}</span>
         </button>`;
       }).join('')}
     </div>`;
 }
 
-function exampleCredit(source) {
-  if (!source) return '';
-  const link = ({ id, author }, label) =>
-    `<a href="https://tatoeba.org/en/sentences/show/${Number(id)}" target="_blank" rel="noopener">${label} ${escape(author)}</a>`;
-  return `<p class="meta example-credit">Tatoeba · ${link(source.ru, '露文')} · ${link(source.en, '英訳')} · <a href="https://creativecommons.org/licenses/by/2.0/fr/" target="_blank" rel="noopener">CC BY 2.0 FR</a></p>`;
+function exampleCredit(source, translationTag) {
+  if (!source || typeof source !== 'object') return '';
+  const credits = new Map(Object.entries(source).map(([tag, credit]) => [languageTag(tag), credit]));
+  const links = [];
+  for (const [tag, label] of [['ru', '露文'], [translationTag, '訳文']]) {
+    const credit = credits.get(tag) ?? credits.get(tag.split('-')[0]);
+    if (!credit || !Number.isInteger(credit.id) || credit.id <= 0 || typeof credit.author !== 'string') continue;
+    links.push(`<a href="https://tatoeba.org/en/sentences/show/${credit.id}" target="_blank" rel="noopener">${t(label)} ${escape(credit.author)}</a>`);
+  }
+  if (!links.length) return '';
+  return `<p class="meta example-credit">Tatoeba · ${links.join(' · ')} · <a href="https://creativecommons.org/licenses/by/2.0/fr/" target="_blank" rel="noopener">CC BY 2.0 FR</a></p>`;
 }
 
 function listenView() {
   const word = words[currentIndex];
   const section = sections[selectedSection];
   const position = currentIndex % sectionSize;
-  const definitions = word.examples.map(({ ru, en, stressed, ipa, short, source }, index) => `<div class="example">
-    ${short ? '<h3 class="example-title">短い例文</h3>' : ''}
-    <p lang="ru">${escape(typeof stressed === 'string' && stressed ? stressed : ru)}</p>
-    ${typeof ipa === 'string' && ipa ? `<p class="example-ipa">IPA <span lang="ru-fonipa">[${escape(ipa)}]</span></p>` : ''}
-    <p class="meta" lang="en">${escape(en)}</p>
-    ${button('例文を聴く', 'speak-example', 'quiet', `data-index="${index}"${short ? ' aria-label="短い例文を聴く"' : ''}`)}
-    ${exampleCredit(source)}
-  </div>`).join('');
-  return `${heading('聴く', `セクション ${selectedSection + 1} · ${sectionTitle(selectedSection)}`)}
+  const meaning = translationFor(word, 'meaning');
+  const definitions = word.examples.map((example, index) => {
+    const { ru, stressed, ipa, short, source } = example;
+    const { text, lang } = translationFor(example, 'en');
+    const label = short ? ` aria-label="${escape(t('短い例文を聴く'))}"` : '';
+    return `<div class="example">
+      ${short ? `<h3 class="example-title">${t('短い例文')}</h3>` : ''}
+      <p lang="ru">${escape(typeof stressed === 'string' && stressed ? stressed : ru)}</p>
+      ${typeof ipa === 'string' && ipa ? `<p class="example-ipa">IPA <span lang="ru-fonipa">[${escape(ipa)}]</span></p>` : ''}
+      <p class="meta" lang="${lang}">${escape(text)}</p>
+      ${button('例文を聴く', 'speak-example', 'quiet', `data-index="${index}"${label}`)}
+      ${exampleCredit(source, lang)}
+    </div>`;
+  }).join('');
+  return `${heading('聴く', t('セクション {index} · {range}', { index: selectedSection + 1, range: sectionTitle(selectedSection) }))}
     <article class="card word-card">
       <p class="eyebrow">No. ${word.id} <span aria-hidden="true">·</span> ${position + 1} / ${section.length}</p>
       <h2 class="word" lang="ru">${escape(word.word)}</h2>
       ${word.pronunciation ? `<p class="meta">[${escape(word.pronunciation)}]</p>` : ''}
-      <p lang="en">${escape(word.meaning)}</p>
+      <p lang="${meaning.lang}">${escape(meaning.text)}</p>
       <div class="actions">
         ${button('単語を聴く', 'speak', 'primary')}
         ${button('動画で用例を聴く', 'video', 'secondary', 'aria-expanded="false" aria-controls="youglish-panel"')}
       </div>
       <div id="audio-status" class="meta" role="status"></div>
-      ${prepositionRecordings.has(word.word.toLowerCase()) ? '<a class="meta" href="./audio/ATTRIBUTION.md" target="_blank" rel="noopener">発音音源の出典</a>' : ''}
+      ${prepositionRecordings.has(word.word.toLowerCase()) ? `<a class="meta" href="./audio/ATTRIBUTION.md" target="_blank" rel="noopener">${t('発音音源の出典')}</a>` : ''}
       <div id="youglish-panel" hidden></div>
       <div class="controls">
         ${button('前の語', 'previous', 'secondary', `aria-keyshortcuts="ArrowLeft" ${currentIndex === 0 ? 'disabled' : ''}`)}
         ${button('次の語', 'next', 'secondary', `aria-keyshortcuts="ArrowRight" ${currentIndex === words.length - 1 ? 'disabled' : ''}`)}
         ${button(playing ? '停止' : sequenceLabel, 'sequence', 'secondary', 'aria-keyshortcuts="Space"')}
         <div class="control-field">
-          <label for="audio-rate">速度</label>
+          <label for="audio-rate">${t('速度')}</label>
           <select id="audio-rate">
-            ${[0.75, 1, 1.25, 1.5].map((rate) => `<option value="${rate}"${rate === audioRate ? ' selected' : ''}>${rate} 倍</option>`).join('')}
+            ${[0.75, 1, 1.25, 1.5].map((rate) => `<option value="${rate}"${rate === audioRate ? ' selected' : ''}>${t('{rate} 倍', { rate })}</option>`).join('')}
           </select>
         </div>
         <label class="control-field" for="read-on-turn">
           <input type="checkbox" id="read-on-turn"${readOnTurn ? ' checked' : ''}>
-          ページ送りで発音
+          ${t('ページ送りで発音')}
         </label>
       </div>
-      <p class="meta key-hint">スペースで再生・停止 · ← / → で前後の語</p>
+      <p class="meta key-hint">${t('スペースで再生・停止 · ← / → で前後の語')}</p>
       ${definitions}
     </article>`;
 }
@@ -205,88 +282,96 @@ function shuffled(items) {
 
 function startQuiz(source, title, limit = 10) {
   const questions = shuffled(source).slice(0, limit).map((word) => {
-    const meanings = new Set([word.meaning]);
+    const meaning = translationFor(word, 'meaning');
+    const meanings = new Map([[meaning.text, meaning]]);
     for (const candidate of shuffled([...sections[selectedSection], ...words])) {
-      meanings.add(candidate.meaning);
+      const option = translationFor(candidate, 'meaning');
+      if (!meanings.has(option.text)) meanings.set(option.text, option);
       if (meanings.size === 4) break;
     }
-    return { word, options: shuffled(meanings) };
+    return { word, options: shuffled(meanings.values()) };
   });
-  quiz = { title, questions, index: 0, answers: [] };
+  quiz = { title, section: selectedSection, questions, index: 0, answers: [] };
   go('quiz');
 }
 
 function quizView() {
   if (!quiz) {
-    return `${heading('テスト', '範囲を選んで、ロシア語の単語に合う英訳を選びます。')}
-      <div class="card"><label for="quiz-section">出題範囲</label>
+    return `${heading('テスト', '範囲を選んで、ロシア語の単語に合う意味を選びます。')}
+      <div class="card"><label for="quiz-section">${t('出題範囲')}</label>
       <select id="quiz-section">${sections.map((_, index) =>
-        `<option value="${index}"${index === selectedSection ? ' selected' : ''}>${sectionTitle(index)} 番</option>`).join('')}</select>
+        `<option value="${index}"${index === selectedSection ? ' selected' : ''}>${rangeLabel(index)}</option>`).join('')}</select>
       <div class="actions">${button('テストを始める', 'start-quiz', 'primary')}</div></div>`;
   }
 
-  const { questions, index, answers, title } = quiz;
+  const { questions, index, answers } = quiz;
+  const title = quiz.title ? t(quiz.title) : rangeLabel(quiz.section);
   if (index === questions.length) {
     const wrong = answers.filter(({ correct }) => !correct).map(({ id }) => byId.get(id));
     return `${heading('テスト結果', title)}
-      <div class="hero"><div class="hero-details"><p class="eyebrow">正解数</p>
-        <h2>${questions.length - wrong.length} <span class="meta">/ ${questions.length} 問</span></h2>
+      <div class="hero"><div class="hero-details"><p class="eyebrow">${t('正解数')}</p>
+        <h2>${questions.length - wrong.length} <span class="meta">${t('/ {total} 問', { total: questions.length })}</span></h2>
         <div class="actions">
           ${wrong.length ? button('今回の間違いを解き直す', 'retry-quiz', 'primary') : ''}
           ${button('出題範囲を選ぶ', 'reset-quiz', 'secondary')}
         </div>
       </div></div>
-      ${wrong.length ? `<div class="section-heading"><h2>今回の間違い</h2></div>${reviewItems(wrong)}` : ''}`;
+      ${wrong.length ? `<div class="section-heading"><h2>${t('今回の間違い')}</h2></div>${reviewItems(wrong)}` : ''}`;
   }
 
   const { word, options } = questions[index];
+  const meaning = translationFor(word, 'meaning');
   const answer = answers[index];
-  return `${heading('テスト', `${title} · ${index + 1} / ${questions.length} 問`)}
+  return `${heading('テスト', t('{title} · {current} / {total} 問', { title, current: index + 1, total: questions.length }))}
     <article class="card word-card">
-      <progress value="${index + Number(Boolean(answer))}" max="${questions.length}" aria-label="テスト進捗"></progress>
+      <progress value="${index + Number(Boolean(answer))}" max="${questions.length}" aria-label="${t('テスト進捗')}"></progress>
       <h2 class="word" lang="ru">${escape(word.word)}</h2>
       <div class="option-list">${options.map((option, optionIndex) => {
-        const correct = option === word.meaning;
+        const correct = option.text === meaning.text;
         const pickedWrong = !correct && answer?.optionIndex === optionIndex;
         const result = answer && correct ? ' correct' : pickedWrong ? ' incorrect' : '';
         const indication = answer && correct ? '<span> ✓</span>' : pickedWrong ? '<span> ×</span>' : '';
         return `<button type="button" class="option${result}" data-action="answer" data-index="${optionIndex}"${answer ? ' disabled' : ''}>
-          <span lang="en">${escape(option)}</span>${indication}
+          <span lang="${option.lang}">${escape(option.text)}</span>${indication}
         </button>`;
       }).join('')}</div>
-      ${answer ? `<p class="notice">${answer.correct ? '正解' : `正しい意味は <span lang="en">${escape(word.meaning)}</span> です。`}</p>
+      ${answer ? `<p class="notice">${answer.correct ? t('正解') : t('正しい意味は {meaning} です。', { meaning: `<span lang="${meaning.lang}">${escape(meaning.text)}</span>` })}</p>
       <div class="actions">${button(index + 1 === questions.length ? '結果を見る' : '次の問題', 'next-question', 'primary')}</div>` : ''}
     </article>`;
 }
 
 function reviewItems(items) {
-  return `<ul class="review-list">${items.map((word) => `<li class="review-item">
-    <div><strong lang="ru">${escape(word.word)}</strong><p class="meta" lang="en">${escape(word.meaning)}</p></div>
-    ${button('確認する', 'review-word', 'secondary', `data-id="${word.id}"`)}
-  </li>`).join('')}</ul>`;
+  return `<ul class="review-list">${items.map((word) => {
+    const { text, lang } = translationFor(word, 'meaning');
+    return `<li class="review-item">
+      <div><strong lang="ru">${escape(word.word)}</strong><p class="meta" lang="${lang}">${escape(text)}</p></div>
+      ${button('確認する', 'review-word', 'secondary', `data-id="${word.id}"`)}
+    </li>`;
+  }).join('')}</ul>`;
 }
 
 function reviewView() {
   const missed = missedWords();
-  return `${heading('復習', missed.length ? `間違えた単語 ${number.format(missed.length)} 語` : '')}
+  return `${heading('復習', missed.length ? t('間違えた単語 {count} 語', { count: number.format(missed.length) }) : '')}
     ${missed.length ? `<div class="actions">${button('間違えた単語をテスト', 'review-quiz', 'primary')}</div>${reviewItems(missed)}`
-      : `<div class="card empty-state"><h2>復習する単語はありません</h2><p>テストで間違えた単語がここに並びます。</p>
+      : `<div class="card empty-state"><h2>${t('復習する単語はありません')}</h2><p>${t('テストで間違えた単語がここに並びます。')}</p>
       ${button('テストへ', 'quiz-screen', 'primary')}</div>`}`;
 }
 
 function typingPrompt({ items, index, repeated, repetitions }) {
-  const { word, meaning } = items[index];
+  const { word } = items[index];
+  const { text, lang } = translationFor(items[index], 'meaning');
   return `<div class="typing-progress">
-      <span class="meta">${index + 1} / ${items.length} 語</span>
-      <progress value="${index}" max="${items.length}" aria-label="セットの進捗"></progress>
+      <span class="meta">${t('{current} / {total} 語', { current: index + 1, total: items.length })}</span>
+      <progress value="${index}" max="${items.length}" aria-label="${t('セットの進捗')}"></progress>
     </div>
     <div class="typing-target">
       <h2 class="word" id="typing-target-word" lang="ru">${escape(word)}</h2>
-      <p class="meta" lang="en">${escape(meaning)}</p>
+      <p class="meta" lang="${lang}">${escape(text)}</p>
     </div>
     <div class="typing-repeat">
-      <span class="typing-repeat-count">${repeated} / ${repetitions} 回</span>
-      <progress value="${repeated}" max="${repetitions}" aria-label="この単語を入力できた回数"></progress>
+      <span class="typing-repeat-count">${t('{current} / {total} 回', { current: repeated, total: repetitions })}</span>
+      <progress value="${repeated}" max="${repetitions}" aria-label="${t('この単語を入力できた回数')}"></progress>
     </div>`;
 }
 
@@ -296,17 +381,17 @@ function typingView() {
     return `${heading('タイピング練習', '1セット5語。正しく打てた回だけ数えます。')}
       <div class="card typing-card">
         <form id="typing-settings" class="typing-settings">
-          <label class="typing-field" for="typing-section">練習範囲
+          <label class="typing-field" for="typing-section">${t('練習範囲')}
             <select id="typing-section" name="section">
-              ${sections.map((_, index) => `<option value="${index}"${index === sectionIndex ? ' selected' : ''}>${sectionTitle(index)} 番</option>`).join('')}
+              ${sections.map((_, index) => `<option value="${index}"${index === sectionIndex ? ' selected' : ''}>${rangeLabel(index)}</option>`).join('')}
             </select>
           </label>
-          <label class="typing-field" for="typing-repetitions">1語あたり
+          <label class="typing-field" for="typing-repetitions">${t('1語あたり')}
             <select id="typing-repetitions" name="repetitions">
-              ${typingRepeatChoices.map((count) => `<option value="${count}"${count === typingRepetitions ? ' selected' : ''}>${count} 回</option>`).join('')}
+              ${typingRepeatChoices.map((count) => `<option value="${count}"${count === typingRepetitions ? ' selected' : ''}>${t('{count} 回', { count })}</option>`).join('')}
             </select>
           </label>
-          <div class="actions"><button type="submit" class="button primary">練習を始める</button></div>
+          <div class="actions"><button type="submit" class="button primary">${t('練習を始める')}</button></div>
         </form>
       </div>`;
   }
@@ -314,28 +399,28 @@ function typingView() {
   const { section, items, index, repetitions } = typingSession;
   if (index === items.length) {
     const remaining = sections[section].length - typingOffsets[section];
-    return `${heading('タイピング練習', `${sectionTitle(section)} 番`)}
+    return `${heading('タイピング練習', rangeLabel(section))}
       <div class="hero hero-with-mascot typing-result">
         <div class="hero-details">
-          <h2>セット完了</h2>
-          <p>${items.length}語を${repetitions}回ずつ入力しました。</p>
+          <h2>${t('セット完了')}</h2>
+          <p>${t('{count}語を{repetitions}回ずつ入力しました。', { count: items.length, repetitions })}</p>
         </div>
         ${mascotView()}
         <div class="actions hero-actions">
-          ${button(remaining ? `次の${Math.min(remaining, typingSetSize)}語` : 'この範囲を最初から練習', 'typing-next', 'primary')}
+          ${button(remaining ? t('次の{count}語', { count: Math.min(remaining, typingSetSize) }) : 'この範囲を最初から練習', 'typing-next', 'primary')}
           ${button('範囲を選ぶ', 'typing-reset')}
         </div>
       </div>`;
   }
 
-  return `${heading('タイピング練習', `${sectionTitle(section)} 番`)}
+  return `${heading('タイピング練習', rangeLabel(section))}
     <article class="card typing-card">
       <div id="typing-current">${typingPrompt(typingSession)}</div>
       <form id="typing-form" class="typing-form">
-        <label for="typing-input">ロシア語を入力</label>
+        <label for="typing-input">${t('ロシア語を入力')}</label>
         <div class="typing-input-row">
           <input id="typing-input" name="answer" type="text" lang="ru" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="typing-target-word typing-feedback">
-          <button type="submit" class="button primary">確認する</button>
+          <button type="submit" class="button primary">${t('確認する')}</button>
         </div>
         <p id="typing-feedback" class="typing-feedback meta" role="status" aria-atomic="true"></p>
       </form>
@@ -395,7 +480,7 @@ function turnPage(offset) {
 }
 
 function updateSequenceControl() {
-  app.querySelector('[data-action="sequence"]').textContent = playing ? '停止' : sequenceLabel;
+  app.querySelector('[data-action="sequence"]').textContent = t(playing ? '停止' : sequenceLabel);
 }
 
 function toggleSequence() {
@@ -426,13 +511,14 @@ function playAudio({ example, continuous = false } = {}) {
   function speakText(content, language, done) {
     const synthesis = window.speechSynthesis;
     const prefix = language.split('-')[0];
+    const preferred = language === 'en' ? 'en-US' : language === 'ja' ? 'ja-JP' : language;
     const voices = synthesis?.getVoices().filter(({ lang }) => lang.toLowerCase().split(/[-_]/)[0] === prefix) ?? [];
-    const voice = voices.find(({ lang, localService }) => lang === language && localService)
+    const voice = voices.find(({ lang, localService }) => lang === preferred && localService)
       ?? voices.find(({ localService }) => localService)
       ?? voices[0];
     if (!voice) {
-      const name = prefix === 'ru' ? 'ロシア語' : '英語';
-      fail(`${name}の読み上げ音声が利用できません。端末の音声設定を確認してください。`);
+      const name = new Intl.DisplayNames([locale], { type: 'language' }).of(prefix);
+      fail(t('{language}の読み上げ音声が利用できません。端末の音声設定を確認してください。', { language: name }));
       return;
     }
 
@@ -443,7 +529,7 @@ function playAudio({ example, continuous = false } = {}) {
     utterance.onend = () => {
       if (run === audioRun) done?.();
     };
-    utterance.onerror = () => fail('音声を再生できませんでした。');
+    utterance.onerror = () => fail(t('音声を再生できませんでした。'));
     synthesis.speak(utterance);
   }
 
@@ -478,8 +564,9 @@ function playAudio({ example, continuous = false } = {}) {
   }
 
   function playCard() {
-    const { word, meaning } = words[currentIndex];
-    playWord(word, continuous ? () => after(250, () => speakText(meaning, 'en-US', advance)) : undefined);
+    const entry = words[currentIndex];
+    const { text, lang } = translationFor(entry, 'meaning');
+    playWord(entry.word, continuous ? () => after(250, () => speakText(text, lang, advance)) : undefined);
   }
 
   function advance() {
@@ -543,8 +630,8 @@ async function toggleVideo(buttonElement) {
   updateSequenceControl();
   panel.hidden = false;
   buttonElement.setAttribute('aria-expanded', 'true');
-  panel.innerHTML = `<p class="meta" role="status">動画を検索中…</p>
-    <div id="${id}"></div><a href="${escape(link)}" target="_blank" rel="noopener noreferrer">YouGlishで開く</a>`;
+  panel.innerHTML = `<p class="meta" role="status">${t('動画を検索中…')}</p>
+    <div id="${id}"></div><a href="${escape(link)}" target="_blank" rel="noopener noreferrer">${t('YouGlishで開く')}</a>`;
   const status = panel.querySelector('[role="status"]');
 
   try {
@@ -555,24 +642,25 @@ async function toggleVideo(buttonElement) {
       components: 8 + 16 + 64,
       events: {
         onFetchDone: ({ totalResult }) => {
-          status.textContent = totalResult ? '' : 'この単語の動画が見つかりませんでした。';
+          status.textContent = totalResult ? '' : t('この単語の動画が見つかりませんでした。');
         },
-        onError: () => { status.textContent = '動画を再生できませんでした。'; },
+        onError: () => { status.textContent = t('動画を再生できませんでした。'); },
       },
     });
     widget.fetch(word, 'russian');
   } catch {
-    status.textContent = 'YouGlishを読み込めませんでした。';
+    status.textContent = t('YouGlishを読み込めませんでした。');
   }
 }
 
 function answerQuestion(optionIndex) {
   if (quiz.answers[quiz.index]) return;
   const { word, options } = quiz.questions[quiz.index];
-  const correct = options[optionIndex] === word.meaning;
+  if (!options[optionIndex]) return;
+  const correct = options[optionIndex].text === translationFor(word, 'meaning').text;
   quiz.answers.push({ id: word.id, optionIndex, correct });
   setStatus(word.id, correct ? 'correct' : 'missed');
-  announcement.textContent = correct ? '正解。' : '不正解。';
+  announcement.textContent = t(correct ? '正解。' : '不正解。');
   render();
   app.querySelector('[data-action="next-question"]').focus();
 }
@@ -603,7 +691,7 @@ function submitTyping(form) {
   if (typed !== normalizeTyping(word.word)) {
     input.setAttribute('aria-invalid', 'true');
     feedback.dataset.result = 'invalid';
-    feedback.textContent = typed ? 'つづりを見直して、もう一度入力してください。' : '表示された単語を入力してください。';
+    feedback.textContent = t(typed ? 'つづりを見直して、もう一度入力してください。' : '表示された単語を入力してください。');
     input.focus({ preventScroll: true });
     return;
   }
@@ -626,8 +714,8 @@ function submitTyping(form) {
   input.removeAttribute('aria-invalid');
   feedback.dataset.result = 'valid';
   feedback.textContent = session.repeated
-    ? `正しく入力できました。あと ${session.repetitions - session.repeated} 回。`
-    : '次の単語に進みました。';
+    ? t('正しく入力できました。あと {count} 回。', { count: session.repetitions - session.repeated })
+    : t('次の単語に進みました。');
   input.focus({ preventScroll: true });
 }
 
@@ -648,7 +736,7 @@ const actions = {
   'quiz-screen': () => { quiz = null; go('quiz'); },
   'start-quiz': () => {
     selectedSection = Number(document.querySelector('#quiz-section').value);
-    startQuiz(sections[selectedSection], `${sectionTitle(selectedSection)} 番`);
+    startQuiz(sections[selectedSection]);
   },
   'daily-quiz': () => startQuiz(words, '今日の5問', 5),
   'reset-quiz': () => { quiz = null; go('quiz'); },
@@ -665,6 +753,7 @@ const actions = {
 };
 
 for (const item of navigation) item.addEventListener('click', () => go(item.dataset.screen));
+languageSelect.addEventListener('change', () => changeLocale(languageSelect.value));
 document.querySelector('#brand-home').addEventListener('click', (event) => {
   if (!words.length || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   event.preventDefault();
@@ -719,18 +808,29 @@ async function addShortExamples() {
     if (!response.ok) return;
     const additions = await response.json();
     if (!Array.isArray(additions)) return;
-    for (const { id, word, ru, en, stressed, ipa, source } of additions) {
+    for (const { id, word, ru, translation, en, stressed, ipa, source } of additions) {
       const entry = byId.get(id);
       if (entry?.word !== word || !Array.isArray(entry?.examples)
-        || typeof ru !== 'string' || typeof en !== 'string') continue;
-      entry.examples.push({ ru, en, stressed, ipa, source, short: true });
+        || typeof ru !== 'string' || (typeof translation !== 'string' && typeof en !== 'string')) continue;
+      entry.examples.push({ ru, translation, en, stressed, ipa, source, short: true });
     }
   } catch {
     // The original examples remain available if the supplementary file is missing.
   }
 }
 
+function showDataError() {
+  app.innerHTML = `${heading('教材を読み込めませんでした')}
+    <div class="card empty-state"><p>${t('アプリのフォルダでローカルサーバーを起動し、ブラウザから開いてください。')}</p></div>`;
+}
+
 async function initialize() {
+  try {
+    if (localStorage.getItem(localeKey) === 'en') locale = 'en';
+  } catch {
+    // Use the default locale when storage is unavailable.
+  }
+  updateLanguageUi();
   window.speechSynthesis?.getVoices();
   try {
     let response = await fetch('./words.json');
@@ -739,7 +839,9 @@ async function initialize() {
       demo = true;
     }
     if (!response.ok) throw new Error('Word data could not be loaded');
-    words = await response.json();
+    const data = await response.json();
+    words = Array.isArray(data) ? data : data?.words;
+    translationLanguage = languageTag(data?.translationLanguage) ?? 'en';
     if (!Array.isArray(words) || !words.length) throw new Error('Word data is empty');
     byId = new Map(words.map((word) => [word.id, word]));
     if (!demo) await addShortExamples();
@@ -749,9 +851,9 @@ async function initialize() {
     storageKey = demo ? 'rs-words:demo:v1' : 'rs-words:study:v1';
     loadProgress();
     render();
+    ready = true;
   } catch {
-    app.innerHTML = `${heading('教材を読み込めませんでした')}
-      <div class="card empty-state"><p>アプリのフォルダでローカルサーバーを起動し、ブラウザから開いてください。</p></div>`;
+    showDataError();
   } finally {
     app.setAttribute('aria-busy', 'false');
   }

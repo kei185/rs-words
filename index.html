@@ -9,41 +9,47 @@
     <script type="module" src="./app.js"></script>
   </head>
   <body>
-    <a class="skip-link" href="#app">学習画面に移動</a>
+    <a class="skip-link" href="#app" data-i18n="学習画面に移動">学習画面に移動</a>
     <div class="app-layout">
       <aside class="sidebar">
-        <a class="brand" id="brand-home" href="./" aria-label="マヌーシュカのロシア語単語帳 ホーム">
-          <span class="brand-mark" lang="ru" aria-hidden="true">Я</span>
-          <span class="brand-name">
-            <span class="brand-title">マヌーシュカ</span>
-            <span class="brand-description">ロシア語単語帳</span>
-          </span>
-        </a>
-        <nav class="navigation" aria-label="学習メニュー">
+        <div class="sidebar-controls">
+          <a class="brand" id="brand-home" href="./" aria-label="マヌーシュカのロシア語単語帳 ホーム" data-i18n-label="マヌーシュカのロシア語単語帳 ホーム">
+            <span class="brand-mark" lang="ru" aria-hidden="true">Я</span>
+            <span class="brand-name">
+              <span class="brand-title" data-i18n="マヌーシュカ">マヌーシュカ</span>
+              <span class="brand-description" data-i18n="ロシア語単語帳">ロシア語単語帳</span>
+            </span>
+          </a>
+          <select id="language-select" class="language-select" aria-label="表示言語" data-i18n-label="表示言語">
+            <option value="ja" lang="ja">日本語</option>
+            <option value="en" lang="en">English</option>
+          </select>
+        </div>
+        <nav class="navigation" aria-label="学習メニュー" data-i18n-label="学習メニュー">
           <button type="button" data-screen="home" aria-current="page">
             <span class="nav-icon nav-home" aria-hidden="true"></span>
-            <span>ホーム</span>
+            <span data-i18n="ホーム">ホーム</span>
           </button>
           <button type="button" data-screen="listen">
             <span class="nav-icon nav-listen" aria-hidden="true"></span>
-            <span>聞く</span>
+            <span data-i18n="聞く">聞く</span>
           </button>
           <button type="button" data-screen="quiz">
             <span class="nav-icon nav-quiz" aria-hidden="true"></span>
-            <span>テスト</span>
+            <span data-i18n="テスト">テスト</span>
           </button>
           <button type="button" data-screen="typing">
             <span class="nav-icon nav-typing" aria-hidden="true"></span>
-            <span>タイピング</span>
+            <span data-i18n="タイピング">タイピング</span>
           </button>
           <button type="button" data-screen="review">
             <span class="nav-icon nav-review" aria-hidden="true"></span>
-            <span>復習</span>
+            <span data-i18n="復習">復習</span>
           </button>
         </nav>
       </aside>
       <main id="app" class="workspace" tabindex="-1" aria-busy="true">
-        <p class="loading">単語データを読み込んでいます…</p>
+        <p class="loading" data-i18n="単語データを読み込んでいます…">単語データを読み込んでいます…</p>
         <noscript>
           <p>学習を始めるには、ブラウザでJavaScriptを有効にしてください。</p>
         </noscript>
