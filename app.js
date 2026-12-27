@@ -6,6 +6,7 @@ const navigation = [...document.querySelectorAll('[data-screen]')];
 const languageSelect = document.querySelector('#language-select');
 const localeKey = 'rs-words:locale';
 const sectionSize = 100;
+const bookPageSize = 5;
 const validScreens = ['home', 'listen', 'quiz', 'typing', 'review'];
 const sequenceLabel = '聞き流す（単語と意味）';
 const typingSetSize = 5;
@@ -40,6 +41,7 @@ let recording;
 let playing = false;
 let audioRate = 1;
 let readOnTurn = true;
+let listenLayout = 'card';
 let widgetScript;
 let widget;
 let widgetId = 0;
@@ -112,6 +114,7 @@ function loadProgress() {
     currentIndex = Math.max(0, words.findIndex(({ id }) => id === saved.lastId));
     selectedSection = Math.floor(currentIndex / sectionSize);
     if (typeof saved.readOnTurn === 'boolean') readOnTurn = saved.readOnTurn;
+    if (saved.listenLayout === 'book') listenLayout = 'book';
     if (typingRepeatChoices.includes(saved.typingRepetitions)) typingRepetitions = saved.typingRepetitions;
     if (Number.isInteger(saved.typingSection) && sections[saved.typingSection]) typingSection = saved.typingSection;
     for (const [index, section] of sections.entries()) {
@@ -126,7 +129,7 @@ function loadProgress() {
 function saveProgress() {
   try {
     localStorage.setItem(storageKey, JSON.stringify({
-      progress, lastId: words[currentIndex].id, readOnTurn, typingSection, typingRepetitions, typingOffsets,
+      progress, lastId: words[currentIndex].id, readOnTurn, listenLayout, typingSection, typingRepetitions, typingOffsets,
     }));
   } catch {
     announcement.textContent = t('このブラウザでは学習履歴を保存できません。');
@@ -217,12 +220,8 @@ function exampleCredit(source, translationTag) {
   return `<p class="meta example-credit">Tatoeba · ${links.join(' · ')} · <a href="https://creativecommons.org/licenses/by/2.0/fr/" target="_blank" rel="noopener">CC BY 2.0 FR</a></p>`;
 }
 
-function listenView() {
-  const word = words[currentIndex];
-  const section = sections[selectedSection];
-  const position = currentIndex % sectionSize;
-  const meaning = translationFor(word, 'meaning');
-  const definitions = word.examples.map((example, index) => {
+function exampleViews(word, wordIndex) {
+  return word.examples.map((example, index) => {
     const { ru, stressed, ipa, short, source } = example;
     const { text, lang } = translationFor(example, 'en');
     const label = short ? ` aria-label="${escape(t('短い例文を聴く'))}"` : '';
@@ -231,12 +230,32 @@ function listenView() {
       <p lang="ru">${escape(typeof stressed === 'string' && stressed ? stressed : ru)}</p>
       ${typeof ipa === 'string' && ipa ? `<p class="example-ipa">IPA <span lang="ru-fonipa">[${escape(ipa)}]</span></p>` : ''}
       <p class="meta" lang="${lang}">${escape(text)}</p>
-      ${button('例文を聴く', 'speak-example', 'quiet', `data-index="${index}"${label}`)}
+      ${button('例文を聴く', 'speak-example', 'quiet', `data-word-index="${wordIndex}" data-index="${index}"${label}`)}
       ${exampleCredit(source, lang)}
     </div>`;
   }).join('');
-  return `${heading('聴く', t('セクション {index} · {range}', { index: selectedSection + 1, range: sectionTitle(selectedSection) }))}
-    <article class="card word-card">
+}
+
+function audioControls() {
+  return `${button(playing ? '停止' : sequenceLabel, 'sequence', 'secondary', 'aria-keyshortcuts="Space"')}
+    <div class="control-field">
+      <label for="audio-rate">${t('速度')}</label>
+      <select id="audio-rate">
+        ${[0.75, 1, 1.25, 1.5].map((rate) => `<option value="${rate}"${rate === audioRate ? ' selected' : ''}>${t('{rate} 倍', { rate })}</option>`).join('')}
+      </select>
+    </div>
+    <label class="control-field" for="read-on-turn">
+      <input type="checkbox" id="read-on-turn"${readOnTurn ? ' checked' : ''}>
+      ${t('ページ送りで発音')}
+    </label>`;
+}
+
+function cardListenView() {
+  const word = words[currentIndex];
+  const section = sections[selectedSection];
+  const position = currentIndex % sectionSize;
+  const meaning = translationFor(word, 'meaning');
+  return `<article class="card word-card">
       <p class="eyebrow">No. ${word.id} <span aria-hidden="true">·</span> ${position + 1} / ${section.length}</p>
       <h2 class="word" lang="ru">${escape(word.word)}</h2>
       ${word.pronunciation ? `<p class="meta">[${escape(word.pronunciation)}]</p>` : ''}
@@ -251,21 +270,63 @@ function listenView() {
       <div class="controls">
         ${button('前の語', 'previous', 'secondary', `aria-keyshortcuts="ArrowLeft" ${currentIndex === 0 ? 'disabled' : ''}`)}
         ${button('次の語', 'next', 'secondary', `aria-keyshortcuts="ArrowRight" ${currentIndex === words.length - 1 ? 'disabled' : ''}`)}
-        ${button(playing ? '停止' : sequenceLabel, 'sequence', 'secondary', 'aria-keyshortcuts="Space"')}
-        <div class="control-field">
-          <label for="audio-rate">${t('速度')}</label>
-          <select id="audio-rate">
-            ${[0.75, 1, 1.25, 1.5].map((rate) => `<option value="${rate}"${rate === audioRate ? ' selected' : ''}>${t('{rate} 倍', { rate })}</option>`).join('')}
-          </select>
-        </div>
-        <label class="control-field" for="read-on-turn">
-          <input type="checkbox" id="read-on-turn"${readOnTurn ? ' checked' : ''}>
-          ${t('ページ送りで発音')}
-        </label>
+        ${audioControls()}
       </div>
       <p class="meta key-hint">${t('スペースで再生・停止 · ← / → で前後の語')}</p>
-      ${definitions}
+      ${exampleViews(word, currentIndex)}
     </article>`;
+}
+
+function bookPageStart(index) {
+  const position = index % sectionSize;
+  return index - position % bookPageSize;
+}
+
+function bookListenView() {
+  const start = bookPageStart(currentIndex);
+  const end = Math.min(start + bookPageSize, selectedSection * sectionSize + sections[selectedSection].length);
+  const page = Math.floor((start % sectionSize) / bookPageSize) + 1;
+  const pageCount = Math.ceil(sections[selectedSection].length / bookPageSize);
+  return `
+    <div class="book-toolbar">
+      <div class="controls">${audioControls()}</div>
+      <div id="audio-status" class="meta" role="status"></div>
+      <p class="meta book-keyboard-help">${t('↑ / ↓ で前後の語を発音 · ← / → でページ送り · スペースで聞き流し')}</p>
+      <div class="book-page-controls">
+        ${button('前のページ', 'previous', 'secondary', `aria-keyshortcuts="ArrowLeft" ${start === 0 ? 'disabled' : ''}`)}
+        <span class="meta">${t('{current} / {total} ページ', { current: number.format(page), total: number.format(pageCount) })}</span>
+        ${button('次のページ', 'next', 'secondary', `aria-keyshortcuts="ArrowRight" ${end === words.length ? 'disabled' : ''}`)}
+      </div>
+    </div>
+    <div class="book-view">
+      <div class="book-column-head"><span>${t('見出し語')}</span><span>${t('例文')}</span></div>
+      ${words.slice(start, end).map((word, offset) => {
+        const index = start + offset;
+        const active = index === currentIndex;
+        const meaning = translationFor(word, 'meaning');
+        return `<article class="book-entry${active ? ' is-current' : ''}">
+          <div class="book-term">
+            <button type="button" class="book-headword" data-action="book-word" data-word-index="${index}"
+              aria-keyshortcuts="ArrowUp ArrowDown" tabindex="${active ? '0' : '-1'}"${active ? ' aria-current="true"' : ''}>
+              <span class="book-number" aria-hidden="true">${number.format(word.id)}</span>
+              <span class="book-word" lang="ru">${escape(word.word)}</span>
+            </button>
+            ${word.pronunciation ? `<p class="meta">[${escape(word.pronunciation)}]</p>` : ''}
+            <p class="book-meaning" lang="${meaning.lang}">${escape(meaning.text)}</p>
+          </div>
+          <div class="book-examples">${exampleViews(word, index)}</div>
+        </article>`;
+      }).join('')}
+    </div>`;
+}
+
+function listenView() {
+  return `${heading('聴く', t('セクション {index} · {range}', { index: selectedSection + 1, range: sectionTitle(selectedSection) }))}
+    <div class="listen-layout" role="group" aria-label="${t('表示形式')}">
+      ${button('単語カード', 'listen-layout', 'secondary', `data-layout="card" aria-pressed="${listenLayout === 'card'}"`)}
+      ${button('見開き', 'listen-layout', 'secondary', `data-layout="book" aria-pressed="${listenLayout === 'book'}"`)}
+    </div>
+    ${listenLayout === 'book' ? bookListenView() : cardListenView()}`;
 }
 
 function shuffled(items) {
@@ -451,13 +512,21 @@ function stopAudio() {
   window.speechSynthesis?.cancel();
 }
 
-function go(target) {
+function focusBookWord() {
+  const headword = app.querySelector('.book-headword[aria-current="true"]');
+  headword.focus({ preventScroll: true });
+  headword.scrollIntoView({ block: 'nearest' });
+}
+
+function go(target, { keepWord = false } = {}) {
   if (!validScreens.includes(target) || !words.length) return;
   stopAudio();
   screen = target;
-  if (target === 'listen') openWord(currentIndex);
-  render(true);
+  const book = target === 'listen' && listenLayout === 'book';
+  if (target === 'listen') openWord(book && !keepWord ? bookPageStart(currentIndex) : currentIndex);
+  render(!book);
   window.scrollTo(0, 0);
+  if (book) focusBookWord();
   if (target === 'typing') app.querySelector('#typing-input')?.focus({ preventScroll: true });
 }
 
@@ -468,12 +537,40 @@ function audioStatus(message) {
 }
 
 function turnPage(offset) {
-  const nextIndex = currentIndex + offset;
+  const start = bookPageStart(currentIndex);
+  const nextIndex = listenLayout === 'book'
+    ? start + (offset < 0 ? -1 : Math.min(bookPageSize, sectionSize - start % sectionSize))
+    : currentIndex + offset;
   if (nextIndex < 0 || nextIndex >= words.length) return;
   const continuous = playing;
   currentIndex = nextIndex;
   go('listen');
   if (continuous || readOnTurn) playAudio({ continuous });
+}
+
+function showBookWord(index, focus) {
+  const previous = currentIndex;
+  openWord(index);
+  if (bookPageStart(previous) !== bookPageStart(index)) {
+    render();
+  } else if (previous !== index) {
+    const oldHeadword = app.querySelector('.book-headword[aria-current="true"]');
+    const newHeadword = app.querySelector(`.book-headword[data-word-index="${index}"]`);
+    oldHeadword.removeAttribute('aria-current');
+    oldHeadword.tabIndex = -1;
+    oldHeadword.closest('.book-entry').classList.remove('is-current');
+    newHeadword.setAttribute('aria-current', 'true');
+    newHeadword.tabIndex = 0;
+    newHeadword.closest('.book-entry').classList.add('is-current');
+  }
+  if (focus) focusBookWord();
+}
+
+function turnBookWord(offset) {
+  const nextIndex = currentIndex + offset;
+  if (nextIndex < 0 || nextIndex >= words.length) return;
+  showBookWord(nextIndex, true);
+  playAudio({ continuous: playing });
 }
 
 function updateSequenceControl() {
@@ -573,8 +670,12 @@ function playAudio({ example, continuous = false } = {}) {
       return;
     }
     after(700, () => {
-      openWord(currentIndex + 1);
-      render();
+      if (listenLayout === 'book') {
+        showBookWord(currentIndex + 1, document.activeElement.matches('.book-headword'));
+      } else {
+        openWord(currentIndex + 1);
+        render();
+      }
       playCard();
     });
   }
@@ -717,16 +818,25 @@ function submitTyping(form) {
 }
 
 const actions = {
-  resume: () => go('listen'),
+  resume: () => go('listen', { keepWord: true }),
   'open-section': ({ dataset }) => {
     currentIndex = Number(dataset.index) * sectionSize;
     go('listen');
   },
   previous: () => turnPage(-1),
   next: () => turnPage(1),
+  'listen-layout': ({ dataset }) => {
+    if (listenLayout === dataset.layout) return;
+    listenLayout = dataset.layout;
+    go('listen');
+  },
+  'book-word': ({ dataset }) => {
+    showBookWord(Number(dataset.wordIndex), true);
+    playAudio();
+  },
   speak: () => playAudio(),
   'speak-example': ({ dataset }) => {
-    playAudio({ example: words[currentIndex].examples[Number(dataset.index)].ru });
+    playAudio({ example: words[Number(dataset.wordIndex)].examples[Number(dataset.index)].ru });
   },
   sequence: toggleSequence,
   video: toggleVideo,
@@ -745,7 +855,7 @@ const actions = {
   'review-quiz': () => startQuiz(missedWords(), '間違えた単語'),
   'review-word': ({ dataset }) => {
     currentIndex = words.findIndex(({ id }) => id === Number(dataset.id));
-    go('listen');
+    go('listen', { keepWord: true });
   },
 };
 
@@ -793,7 +903,11 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
     event.preventDefault();
     if (!event.repeat) turnPage(event.key === 'ArrowLeft' ? -1 : 1);
-  } else if ((event.code === 'Space' || event.key === ' ') && !target.closest?.('button, a[href]')) {
+  } else if (listenLayout === 'book' && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+    event.preventDefault();
+    if (!event.repeat) turnBookWord(event.key === 'ArrowUp' ? -1 : 1);
+  } else if ((event.code === 'Space' || event.key === ' ')
+    && (target.matches?.('.book-headword') || !target.closest?.('button, a[href]'))) {
     event.preventDefault();
     if (!event.repeat) toggleSequence();
   }
