@@ -490,6 +490,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: .5rem;
 }
 
@@ -501,8 +502,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 .book-toolbar {
   display: grid;
-  justify-items: start;
   gap: .55rem;
+}
+
+.book-toolbar > .controls {
+  justify-content: flex-end;
 }
 
 .book-toolbar #audio-status:empty {
