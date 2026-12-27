@@ -309,51 +309,60 @@ function bookPageStart(index) {
   return index - position % bookPageSize;
 }
 
+function listenLayoutView() {
+  return `<div class="listen-layout" role="group" aria-label="${t('表示形式')}">
+      ${button('単語カード', 'listen-layout', 'secondary', `data-layout="card" aria-pressed="${listenLayout === 'card'}"`)}
+      ${button('見開き', 'listen-layout', 'secondary', `data-layout="book" aria-pressed="${listenLayout === 'book'}"`)}
+    </div>`;
+}
+
 function bookListenView() {
   const start = bookPageStart(currentIndex);
   const end = Math.min(start + bookPageSize, selectedSection * sectionSize + sections[selectedSection].length);
   const page = Math.floor((start % sectionSize) / bookPageSize) + 1;
   const pageCount = Math.ceil(sections[selectedSection].length / bookPageSize);
-  return `
-    <div class="book-toolbar">
-      <div class="controls">${audioControls()}</div>
-      <div id="audio-status" class="meta" role="status"></div>
-      <p class="meta book-keyboard-help">${t('↑ / ↓ で前後の語を発音 · ← / → でページ送り · スペースで聞き流し')}</p>
-      <div class="book-page-controls">
-        ${button('前のページ', 'previous', 'secondary', `aria-keyshortcuts="ArrowLeft" ${start === 0 ? 'disabled' : ''}`)}
-        <span class="meta">${t('{current} / {total} ページ', { current: number.format(page), total: number.format(pageCount) })}</span>
-        ${button('次のページ', 'next', 'secondary', `aria-keyshortcuts="ArrowRight" ${end === words.length ? 'disabled' : ''}`)}
+  const entries = words.slice(start, end).map((word, offset) => {
+    const index = start + offset;
+    const active = index === currentIndex;
+    const meaning = translationFor(word, 'meaning');
+    return `<article class="book-entry${active ? ' is-current' : ''}">
+      <div class="book-term">
+        <button type="button" class="book-headword" data-action="book-word" data-word-index="${index}"
+          aria-keyshortcuts="ArrowUp ArrowDown" tabindex="${active ? '0' : '-1'}"${active ? ' aria-current="true"' : ''}>
+          <span class="book-number" aria-hidden="true">${number.format(word.id)}</span>
+          <span class="book-word" lang="ru">${escape(word.word)}</span>
+        </button>
+        ${word.pronunciation ? `<p class="meta">[${escape(word.pronunciation)}]</p>` : ''}
+        <p class="book-meaning" lang="${meaning.lang}">${escape(meaning.text)}</p>
+      </div>
+      <div class="book-examples">${exampleViews(word, index)}</div>
+    </article>`;
+  }).join('');
+  return `<div class="book-layout-container">
+    <div class="book-layout">
+      <div class="book-toolbar">
+        ${listenLayoutView()}
+        <div class="controls">${audioControls()}</div>
+        <div id="audio-status" class="meta" role="status"></div>
+        <div class="book-page-controls">
+          ${button('前のページ', 'previous', 'secondary', `aria-keyshortcuts="ArrowLeft" ${start === 0 ? 'disabled' : ''}`)}
+          <span class="meta">${t('{current} / {total} ページ', { current: number.format(page), total: number.format(pageCount) })}</span>
+          ${button('次のページ', 'next', 'secondary', `aria-keyshortcuts="ArrowRight" ${end === words.length ? 'disabled' : ''}`)}
+        </div>
+        <p class="meta book-keyboard-help">${t('↑ / ↓ で前後の語を発音 · ← / → でページ送り · スペースで聞き流し')}</p>
+      </div>
+      <div class="book-view">
+        <div class="book-column-head"><span>${t('見出し語')}</span><span>${t('例文')}</span></div>
+        ${entries}
       </div>
     </div>
-    <div class="book-view">
-      <div class="book-column-head"><span>${t('見出し語')}</span><span>${t('例文')}</span></div>
-      ${words.slice(start, end).map((word, offset) => {
-        const index = start + offset;
-        const active = index === currentIndex;
-        const meaning = translationFor(word, 'meaning');
-        return `<article class="book-entry${active ? ' is-current' : ''}">
-          <div class="book-term">
-            <button type="button" class="book-headword" data-action="book-word" data-word-index="${index}"
-              aria-keyshortcuts="ArrowUp ArrowDown" tabindex="${active ? '0' : '-1'}"${active ? ' aria-current="true"' : ''}>
-              <span class="book-number" aria-hidden="true">${number.format(word.id)}</span>
-              <span class="book-word" lang="ru">${escape(word.word)}</span>
-            </button>
-            ${word.pronunciation ? `<p class="meta">[${escape(word.pronunciation)}]</p>` : ''}
-            <p class="book-meaning" lang="${meaning.lang}">${escape(meaning.text)}</p>
-          </div>
-          <div class="book-examples">${exampleViews(word, index)}</div>
-        </article>`;
-      }).join('')}
-    </div>`;
+  </div>`;
 }
 
 function listenView() {
+  const content = listenLayout === 'book' ? bookListenView() : `${listenLayoutView()}${cardListenView()}`;
   return `${heading('聴く', t('セクション {index} · {range}', { index: selectedSection + 1, range: sectionTitle(selectedSection) }))}
-    <div class="listen-layout" role="group" aria-label="${t('表示形式')}">
-      ${button('単語カード', 'listen-layout', 'secondary', `data-layout="card" aria-pressed="${listenLayout === 'card'}"`)}
-      ${button('見開き', 'listen-layout', 'secondary', `data-layout="book" aria-pressed="${listenLayout === 'book'}"`)}
-    </div>
-    ${listenLayout === 'book' ? bookListenView() : cardListenView()}`;
+    ${content}`;
 }
 
 function shuffled(items) {

@@ -538,6 +538,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   color: var(--accent);
 }
 
+.book-layout-container {
+  container: book-layout / inline-size;
+}
+
+.book-layout {
+  display: grid;
+  gap: clamp(1rem, 2.5vw, 1.4rem);
+}
+
 .book-toolbar {
   display: grid;
   gap: .55rem;
@@ -549,6 +558,49 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 .book-toolbar #audio-status:empty {
   position: absolute;
+}
+
+@container book-layout (min-width: 600px) {
+  .book-layout {
+    grid-template-columns: minmax(0, 1fr) clamp(10rem, 25cqi, 12rem);
+    grid-template-areas: "words toolbar";
+    align-items: start;
+  }
+
+  .book-toolbar {
+    grid-area: toolbar;
+    position: sticky;
+    inset-block-start: 1rem;
+    align-self: start;
+    gap: .85rem;
+    max-block-size: calc(100dvh - 1rem - var(--book-toolbar-bottom-inset, 1rem));
+    margin-inline: -.375rem;
+    padding: .375rem;
+    overflow: auto;
+    scroll-padding-block: .375rem;
+  }
+
+  .book-view {
+    grid-area: words;
+  }
+
+  .book-toolbar > :is(.listen-layout, .controls, .book-page-controls) {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+  }
+
+  .book-toolbar .control-field:has(select) {
+    justify-content: space-between;
+  }
+
+  .book-toolbar input[type="checkbox"] {
+    flex-shrink: 0;
+  }
+
+  .book-toolbar .book-page-controls {
+    text-align: center;
+  }
 }
 
 .book-view {
@@ -1099,6 +1151,10 @@ input[type="file"]::file-selector-button {
   .workspace {
     gap: 1.2rem;
     padding: 1.35rem clamp(12px, 4vw, 28px) calc(6rem + env(safe-area-inset-bottom));
+  }
+
+  .book-layout-container {
+    --book-toolbar-bottom-inset: calc(5rem + env(safe-area-inset-bottom));
   }
 
   .book-headword {
