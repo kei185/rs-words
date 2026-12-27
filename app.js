@@ -121,15 +121,32 @@ function loadProgress() {
       const offset = saved.typingOffsets?.[index];
       if (Number.isInteger(offset) && offset >= 0 && offset <= section.length) typingOffsets[index] = offset;
     }
+    restoreTypingSession(saved.typingCheckpoint);
   } catch {
     // Learning still works when storage is unavailable.
   }
 }
 
+function restoreTypingSession(checkpoint) {
+  const { start, index, repeated } = checkpoint ?? {};
+  const source = sections[typingSection];
+  if (!source || !Number.isInteger(start) || start < 0 || start >= source.length) return;
+  const items = source.slice(start, start + typingSetSize);
+  if (!Number.isInteger(index) || index < 0 || index > items.length) return;
+  if (!Number.isInteger(repeated) || repeated < 0 || repeated >= typingRepetitions) return;
+  if (index > 0 && typingOffsets[typingSection] !== start + index) return;
+  if (index === items.length && repeated !== 0) return;
+  typingSession = { section: typingSection, repetitions: typingRepetitions, start, items, index, repeated };
+}
+
 function saveProgress() {
+  const typingCheckpoint = typingSession && {
+    start: typingSession.start, index: typingSession.index, repeated: typingSession.repeated,
+  };
   try {
     localStorage.setItem(storageKey, JSON.stringify({
       progress, lastId: words[currentIndex].id, readOnTurn, listenLayout, typingSection, typingRepetitions, typingOffsets,
+      typingCheckpoint,
     }));
   } catch {
     announcement.textContent = t('このブラウザでは学習履歴を保存できません。');
@@ -800,11 +817,11 @@ function submitTyping(form) {
     session.index += 1;
     session.repeated = 0;
     typingOffsets[session.section] = session.start + session.index;
-    saveProgress();
-    if (session.index === session.items.length) {
-      go('typing');
-      return;
-    }
+  }
+  saveProgress();
+  if (session.index === session.items.length) {
+    go('typing');
+    return;
   }
 
   app.querySelector('#typing-current').innerHTML = typingPrompt(session);
@@ -851,7 +868,11 @@ const actions = {
   'next-question': () => { quiz.index += 1; render(true); },
   'retry-quiz': () => startQuiz(quiz.answers.filter(({ correct }) => !correct).map(({ id }) => byId.get(id)), '今回の間違い'),
   'typing-next': () => startTyping(typingSession.section, typingSession.repetitions),
-  'typing-reset': () => { typingSession = null; go('typing'); },
+  'typing-reset': () => {
+    typingSession = null;
+    saveProgress();
+    go('typing');
+  },
   'review-quiz': () => startQuiz(missedWords(), '間違えた単語'),
   'review-word': ({ dataset }) => {
     currentIndex = words.findIndex(({ id }) => id === Number(dataset.id));
