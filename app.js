@@ -187,10 +187,20 @@ function button(label, action, className = 'secondary', attributes = '') {
   return `<button type="button" class="button ${className}" data-action="${action}" ${attributes}>${escape(t(label))}</button>`;
 }
 
-function mascotView() {
-  return `<div class="mascot" aria-hidden="true">
-    <img src="./assets/manushka.webp" width="1254" height="1254" decoding="async" alt="">
+function mascotView({ completion = false } = {}) {
+  const asset = completion ? 'mascot-celebrate.webp' : 'manushka.webp';
+  const size = completion ? 480 : 1254;
+  return `<div class="mascot${completion ? ' completion-mascot' : ''}" aria-hidden="true">
+    <img src="./assets/${asset}" width="${size}" height="${size}" decoding="async" alt="">
   </div>`;
+}
+
+function celebrateCompletion() {
+  const mascot = app.querySelector('.completion-mascot');
+  const image = mascot.querySelector('img');
+  const celebrate = () => mascot.classList.add('is-celebrating');
+  if (image.complete && image.naturalWidth) celebrate();
+  else image.addEventListener('load', celebrate, { once: true });
 }
 
 function homeView() {
@@ -384,13 +394,17 @@ function quizView() {
   if (index === questions.length) {
     const wrong = answers.filter(({ correct }) => !correct).map(({ id }) => byId.get(id));
     return `${heading('テスト結果', title)}
-      <div class="hero"><div class="hero-details"><p class="eyebrow">${t('正解数')}</p>
-        <h2>${questions.length - wrong.length} <span class="meta">${t('/ {total} 問', { total: questions.length })}</span></h2>
-        <div class="actions">
+      <div class="hero hero-with-mascot">
+        <div class="hero-details">
+          <p class="eyebrow">${t('正解数')}</p>
+          <h2>${questions.length - wrong.length} <span class="meta">${t('/ {total} 問', { total: questions.length })}</span></h2>
+        </div>
+        ${mascotView({ completion: true })}
+        <div class="actions hero-actions">
           ${wrong.length ? button('今回の間違いを解き直す', 'retry-quiz', 'primary') : ''}
           ${button('出題範囲を選ぶ', 'reset-quiz', 'secondary')}
         </div>
-      </div></div>
+      </div>
       ${wrong.length ? `<div class="section-heading"><h2>${t('今回の間違い')}</h2></div>${reviewItems(wrong)}` : ''}`;
   }
 
@@ -480,7 +494,7 @@ function typingView() {
           <h2>${t('セット完了')}</h2>
           <p>${t('{count}語を{repetitions}回ずつ入力しました。', { count: items.length, repetitions })}</p>
         </div>
-        ${mascotView()}
+        ${mascotView({ completion: true })}
         <div class="actions hero-actions">
           ${button(remaining ? t('次の{count}語', { count: Math.min(remaining, typingSetSize) }) : 'この範囲を最初から練習', 'typing-next', 'primary')}
           ${button('範囲を選ぶ', 'typing-reset')}
@@ -821,6 +835,7 @@ function submitTyping(form) {
   saveProgress();
   if (session.index === session.items.length) {
     go('typing');
+    celebrateCompletion();
     return;
   }
 
@@ -865,7 +880,11 @@ const actions = {
   'daily-quiz': () => startQuiz(words, '今日の5問', 5),
   'reset-quiz': () => { quiz = null; go('quiz'); },
   answer: ({ dataset }) => answerQuestion(Number(dataset.index)),
-  'next-question': () => { quiz.index += 1; render(true); },
+  'next-question': () => {
+    quiz.index += 1;
+    render(true);
+    if (quiz.index === quiz.questions.length) celebrateCompletion();
+  },
   'retry-quiz': () => startQuiz(quiz.answers.filter(({ correct }) => !correct).map(({ id }) => byId.get(id)), '今回の間違い'),
   'typing-next': () => startTyping(typingSession.section, typingSession.repetitions),
   'typing-reset': () => {

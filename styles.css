@@ -431,6 +431,44 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   height: auto;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .completion-mascot.is-celebrating {
+    position: relative;
+  }
+
+  .completion-mascot.is-celebrating img {
+    transform-origin: center 82%;
+    animation: completion-hop 660ms ease-in-out;
+  }
+
+  .completion-mascot.is-celebrating::after {
+    position: absolute;
+    inset-block-start: 20%;
+    inset-inline-start: 14%;
+    width: clamp(.45rem, 1.2vw, .65rem);
+    aspect-ratio: 1;
+    clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+    background: #ffe2a0;
+    opacity: 0;
+    content: "";
+    pointer-events: none;
+    animation: completion-glint 500ms ease-out 100ms;
+  }
+
+  @keyframes completion-hop {
+    0%, 100% { transform: none; }
+    17% { transform: scale(1.05, .94); }
+    45% { transform: translateY(-8%) scale(.98, 1.03); }
+    70% { transform: scale(1.035, .96); }
+    87% { transform: translateY(-2%); }
+  }
+
+  @keyframes completion-glint {
+    0%, 100% { opacity: 0; transform: scale(.4); }
+    45% { opacity: .9; transform: scale(1); }
+  }
+}
+
 .eyebrow {
   color: var(--focus);
   font-size: .78rem;
