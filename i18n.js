@@ -106,6 +106,8 @@ const english = {
   'この範囲を最初から練習': 'Restart this range',
   '範囲を選ぶ': 'Choose a range',
   'ロシア語を入力': 'Type the Russian word',
+  '発音を再生中…': 'Playing pronunciation…',
+  'ロシア語キーボードの配列': 'Russian keyboard layout',
   'つづりを見直して、もう一度入力してください。': 'Check the spelling and try again.',
   '表示された単語を入力してください。': 'Type the word shown above.',
   '正しく入力できました。あと {count} 回。': 'Correct. Remaining repetitions: {count}.',

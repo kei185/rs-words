@@ -11,6 +11,12 @@ const validScreens = ['home', 'listen', 'quiz', 'typing', 'review'];
 const sequenceLabel = '聞き流す（単語と意味）';
 const typingSetSize = 5;
 const typingRepeatChoices = [2, 3, 5];
+const russianKeyboardRows = [
+  'ё 1 2 3 4 5 6 7 8 9 0 - =',
+  'й ц у к е н г ш щ з х ъ',
+  'ф ы в а п р о л д ж э',
+  'я ч с м и т ь б ю .',
+];
 const prepositionRecordings = new Map([
   ['в', './audio/ru-v.mp3'],
   ['к', './audio/ru-k.mp3'],
@@ -34,6 +40,7 @@ let quiz = null;
 let typingSession = null;
 let typingSection;
 let typingRepetitions = 3;
+let typingPromptPending = false;
 const typingOffsets = {};
 let audioRun = 0;
 let audioTimer;
@@ -187,10 +194,12 @@ function button(label, action, className = 'secondary', attributes = '') {
   return `<button type="button" class="button ${className}" data-action="${action}" ${attributes}>${escape(t(label))}</button>`;
 }
 
-function mascotView({ completion = false } = {}) {
-  const asset = completion ? 'mascot-celebrate.webp' : 'manushka.webp';
-  const size = completion ? 480 : 1254;
-  return `<div class="mascot${completion ? ' completion-mascot' : ''}" aria-hidden="true">
+function mascotView({ completion = false, reaction } = {}) {
+  const smiling = completion || reaction === 'valid';
+  const asset = smiling ? 'mascot-celebrate.webp' : 'manushka.webp';
+  const size = smiling ? 480 : 1254;
+  const variant = completion ? ' completion-mascot' : reaction !== undefined ? ' typing-mascot' : '';
+  return `<div class="mascot${variant}" aria-hidden="true"${reaction ? ` data-reaction="${reaction}"` : ''}>
     <img src="./assets/${asset}" width="${size}" height="${size}" decoding="async" alt="">
   </div>`;
 }
@@ -456,7 +465,7 @@ function reviewView() {
       ${button('テストへ', 'quiz-screen', 'primary')}</div>`}`;
 }
 
-function typingPrompt({ items, index, repeated, repetitions }) {
+function typingPrompt({ items, index, repeated, repetitions }, reaction = '') {
   const { word } = items[index];
   const { text, lang } = translationFor(items[index], 'meaning');
   return `<div class="typing-progress">
@@ -464,13 +473,24 @@ function typingPrompt({ items, index, repeated, repetitions }) {
       <progress value="${index}" max="${items.length}" aria-label="${t('セットの進捗')}"></progress>
     </div>
     <div class="typing-target">
-      <h2 class="word" id="typing-target-word" lang="ru">${escape(word)}</h2>
-      <p class="meta" lang="${lang}">${escape(text)}</p>
+      <div class="typing-target-copy">
+        <h2 class="word" id="typing-target-word" lang="ru">${escape(word)}</h2>
+        <p class="meta" lang="${lang}">${escape(text)}</p>
+      </div>
+      ${mascotView({ reaction })}
     </div>
     <div class="typing-repeat">
       <span class="typing-repeat-count">${t('{current} / {total} 回', { current: repeated, total: repetitions })}</span>
       <progress value="${repeated}" max="${repetitions}" aria-label="${t('この単語を入力できた回数')}"></progress>
     </div>`;
+}
+
+function typingKeyboardView() {
+  return `<div class="typing-keyboard" role="img" aria-label="${t('ロシア語キーボードの配列')}">
+    ${russianKeyboardRows.map((row) => `<div class="typing-keyboard-row" aria-hidden="true">
+      ${row.split(' ').map((key) => `<kbd>${key}</kbd>`).join('')}
+    </div>`).join('')}
+  </div>`;
 }
 
 function typingView() {
@@ -511,17 +531,20 @@ function typingView() {
       </div>`;
   }
 
+  const disabled = typingPromptPending ? ' disabled' : '';
   return `${heading('タイピング練習', rangeLabel(section))}
     <article class="card typing-card">
       <div id="typing-current">${typingPrompt(typingSession)}</div>
+      <p id="audio-status" class="typing-audio-status meta" role="status">${typingPromptPending ? t('発音を再生中…') : ''}</p>
       <form id="typing-form" class="typing-form">
         <label for="typing-input">${t('ロシア語を入力')}</label>
         <div class="typing-input-row">
-          <input id="typing-input" name="answer" type="text" lang="ru" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="typing-target-word typing-feedback">
-          <button type="submit" class="button primary">${t('確認する')}</button>
+          <input id="typing-input" name="answer" type="text" lang="ru" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="typing-target-word typing-feedback"${disabled}>
+          <button type="submit" class="button primary"${disabled}>${t('確認する')}</button>
         </div>
-        <p id="typing-feedback" class="typing-feedback meta" role="status" aria-atomic="true"></p>
+        <p id="typing-feedback" class="typing-feedback meta" role="status" aria-atomic="true"><bdi class="typing-spelling" lang="ru"></bdi> <span class="typing-feedback-message"></span></p>
       </form>
+      ${typingKeyboardView()}
       <div class="actions">${button('範囲を選ぶ', 'typing-reset', 'quiet')}</div>
     </article>`;
 }
@@ -561,13 +584,14 @@ function focusBookWord() {
 function go(target, { keepWord = false } = {}) {
   if (!validScreens.includes(target) || !words.length) return;
   stopAudio();
+  typingPromptPending = false;
   screen = target;
   const book = target === 'listen' && listenLayout === 'book';
   if (target === 'listen') openWord(book && !keepWord ? bookPageStart(currentIndex) : currentIndex);
   render(!book);
   window.scrollTo(0, 0);
   if (book) focusBookWord();
-  if (target === 'typing') app.querySelector('#typing-input')?.focus({ preventScroll: true });
+  if (target === 'typing') playTypingPrompt();
 }
 
 function audioStatus(message) {
@@ -614,7 +638,8 @@ function turnBookWord(offset) {
 }
 
 function updateSequenceControl() {
-  app.querySelector('[data-action="sequence"]').textContent = t(playing ? '停止' : sequenceLabel);
+  const control = app.querySelector('[data-action="sequence"]');
+  if (control) control.textContent = t(playing ? '停止' : sequenceLabel);
 }
 
 function toggleSequence() {
@@ -626,7 +651,7 @@ function toggleSequence() {
   }
 }
 
-function playAudio({ example, continuous = false } = {}) {
+function playAudio({ example, continuous = false, prompt } = {}) {
   stopAudio();
   widget?.pause();
   const run = audioRun;
@@ -640,6 +665,7 @@ function playAudio({ example, continuous = false } = {}) {
     stopAudio();
     updateSequenceControl();
     audioStatus(message);
+    prompt?.onEnd();
   }
 
   function speakText(content, language, done) {
@@ -720,8 +746,24 @@ function playAudio({ example, continuous = false } = {}) {
     });
   }
 
-  if (example === undefined) playCard();
-  else speakText(example, 'ru-RU');
+  if (prompt) {
+    audioStatus(t('発音を再生中…'));
+    const failPrompt = () => fail(t('音声を再生できませんでした。'));
+    after(10000, failPrompt);
+    try {
+      playWord(prompt.word, () => {
+        clearTimeout(audioTimer);
+        audioStatus('');
+        prompt.onEnd();
+      });
+    } catch {
+      failPrompt();
+    }
+  } else if (example === undefined) {
+    playCard();
+  } else {
+    speakText(example, 'ru-RU');
+  }
 }
 
 function loadWidget() {
@@ -815,6 +857,24 @@ function startTyping(section, repetitions) {
   go('typing');
 }
 
+function playTypingPrompt() {
+  const word = typingSession?.items[typingSession.index]?.word;
+  if (!word) return;
+
+  function setPending(pending) {
+    typingPromptPending = pending;
+    const form = app.querySelector('#typing-form');
+    const input = form.elements.namedItem('answer');
+    input.disabled = pending;
+    form.querySelector('button[type="submit"]').disabled = pending;
+    const focused = document.activeElement;
+    if (!pending && (focused === document.body || app.contains(focused))) input.focus({ preventScroll: true });
+  }
+
+  setPending(true);
+  playAudio({ prompt: { word, onEnd: () => setPending(false) } });
+}
+
 function normalizeTyping(text) {
   return text.normalize('NFC').replaceAll('\u0301', '').trim().replace(/\s+/gu, ' ').toLocaleLowerCase('ru');
 }
@@ -822,14 +882,18 @@ function normalizeTyping(text) {
 function submitTyping(form) {
   const session = typingSession;
   const word = session?.items[session.index];
-  if (!word) return;
+  if (!word || typingPromptPending) return;
   const input = form.elements.namedItem('answer');
   const feedback = form.querySelector('#typing-feedback');
-  const typed = normalizeTyping(input.value);
+  const spelling = feedback.querySelector('.typing-spelling');
+  const message = feedback.querySelector('.typing-feedback-message');
+  spelling.textContent = input.value.trim();
+  const typed = normalizeTyping(spelling.textContent);
   if (typed !== normalizeTyping(word.word)) {
     input.setAttribute('aria-invalid', 'true');
     feedback.dataset.result = 'invalid';
-    feedback.textContent = t(typed ? 'つづりを見直して、もう一度入力してください。' : '表示された単語を入力してください。');
+    message.textContent = t(typed ? 'つづりを見直して、もう一度入力してください。' : '表示された単語を入力してください。');
+    if (typed) app.querySelector('.typing-mascot').outerHTML = mascotView({ reaction: 'invalid' });
     input.focus({ preventScroll: true });
     return;
   }
@@ -848,14 +912,15 @@ function submitTyping(form) {
     return;
   }
 
-  app.querySelector('#typing-current').innerHTML = typingPrompt(session);
+  app.querySelector('#typing-current').innerHTML = typingPrompt(session, 'valid');
   input.value = '';
   input.removeAttribute('aria-invalid');
   feedback.dataset.result = 'valid';
-  feedback.textContent = session.repeated
+  message.textContent = session.repeated
     ? t('正しく入力できました。あと {count} 回。', { count: session.repetitions - session.repeated })
     : t('次の単語に進みました。');
-  input.focus({ preventScroll: true });
+  if (session.repeated) input.focus({ preventScroll: true });
+  else playTypingPrompt();
 }
 
 const actions = {
@@ -934,7 +999,8 @@ app.addEventListener('input', (event) => {
   event.target.removeAttribute('aria-invalid');
   const feedback = event.target.form.querySelector('#typing-feedback');
   delete feedback.dataset.result;
-  feedback.textContent = '';
+  feedback.querySelector('.typing-spelling').textContent = '';
+  feedback.querySelector('.typing-feedback-message').textContent = '';
 });
 app.addEventListener('change', (event) => {
   if (event.target.id === 'audio-rate') audioRate = Number(event.target.value);

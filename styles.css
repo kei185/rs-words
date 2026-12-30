@@ -974,6 +974,8 @@ input[type="file"]::file-selector-button {
 }
 
 .typing-card {
+  --typing-correct: #a9d3ff;
+  --typing-incorrect: #ffacac;
   min-width: 0;
 }
 
@@ -1008,17 +1010,49 @@ input[type="file"]::file-selector-button {
 
 .typing-target {
   display: grid;
-  align-content: center;
-  gap: .35rem;
+  grid-template-areas: "copy mascot";
+  grid-template-columns: minmax(0, 1fr) clamp(2.8rem, 8vw, 5rem);
+  align-items: center;
+  gap: .65rem;
   padding: clamp(.85rem, 3vw, 1.5rem);
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--hero);
 }
 
-.typing-target > p {
+.typing-target-copy {
+  display: grid;
+  grid-area: copy;
+  gap: .35rem;
+  min-width: 0;
+}
+
+.typing-target .word {
+  font-size: clamp(1.4rem, 3.6vw, 2.2rem);
+}
+
+.typing-target-copy > p {
   color: #e0e9fb;
   overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .typing-mascot[data-reaction] img {
+    transform-origin: center 82%;
+  }
+
+  .typing-mascot[data-reaction="valid"] img {
+    animation: completion-hop 540ms ease-in-out;
+  }
+
+  .typing-mascot[data-reaction="invalid"] img {
+    animation: typing-mascot-tilt 420ms ease-in-out;
+  }
+
+  @keyframes typing-mascot-tilt {
+    0%, 100% { transform: none; }
+    45% { transform: translateY(2%) rotate(-7deg); }
+  }
 }
 
 .typing-repeat {
@@ -1049,12 +1083,56 @@ input[type="file"]::file-selector-button {
   width: 100%;
   min-width: 0;
   min-height: 48px;
-  background: var(--paper);
+  padding-inline: .3rem;
+  border: 0;
+  border-bottom: 2px solid #6b83b4;
+  border-radius: 0;
+  background: transparent;
   font-size: 1.12rem;
 }
 
+#typing-input:focus {
+  border-bottom-width: 3px;
+  border-bottom-color: var(--focus);
+  outline: none;
+}
+
 #typing-input[aria-invalid="true"] {
-  border-color: #e8a598;
+  border-bottom-color: var(--typing-incorrect);
+  color: var(--typing-incorrect);
+}
+
+.typing-keyboard {
+  --typing-key-gap: clamp(.16rem, 1vw, .35rem);
+  display: grid;
+  gap: var(--typing-key-gap);
+  width: min(100%, 32rem);
+  margin-block-start: .35rem;
+}
+
+.typing-keyboard-row {
+  display: flex;
+  justify-content: center;
+  gap: var(--typing-key-gap);
+}
+
+.typing-keyboard kbd {
+  display: grid;
+  flex: 0 1 calc((100% - 12 * var(--typing-key-gap)) / 13);
+  place-items: center;
+  min-width: 0;
+  min-height: clamp(1.4rem, 5vw, 2rem);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--rail);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: clamp(.7rem, 2.2vw, .95rem);
+  font-weight: 650;
+}
+
+.typing-feedback, .typing-audio-status {
+  overflow-wrap: anywhere;
 }
 
 .typing-feedback {
@@ -1063,12 +1141,20 @@ input[type="file"]::file-selector-button {
   font-size: .9rem;
 }
 
+.typing-spelling {
+  font-weight: 750;
+}
+
 .typing-feedback[data-result="valid"] {
-  color: #c1ebcd;
+  color: var(--typing-correct);
 }
 
 .typing-feedback[data-result="invalid"] {
-  color: #ffd0c5;
+  color: var(--typing-incorrect);
+}
+
+.typing-audio-status:empty {
+  position: absolute;
 }
 
 .typing-result {
